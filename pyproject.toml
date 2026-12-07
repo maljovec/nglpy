@@ -31,8 +31,6 @@ dependencies = [
     "scipy",
     "numpy",
 	"scikit-learn",
-	"pyDOE",
-	"ghalton<0.6.2"
 ]
 
 [project.urls]
@@ -46,6 +44,13 @@ exclude_dirs = ["tests", ".tox", ".venv"]
 [tool.black]
 line-length = 88
 target-version = ['py37']
+
+[tool.cibuildwheel]
+build = ["cp39-*", "cp310-*", "cp311-*", "cp312-*", "cp313-*", "cp314-*", "cp315-*"]
+test-requires = ["pytest"]
+test-sources = ["nglpy/tests"]
+test-command = "pytest nglpy/tests"
+test-skip = ["*-musllinux_*", "*-win32"]
 
 [tool.distutils.bdist_wheel]
 universal = true
