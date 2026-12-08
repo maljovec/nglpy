@@ -164,6 +164,24 @@ class TestBSkeleton(unittest.TestCase):
 
         self.assertEqual(graph_rep.neighbors(), expected_graph)
 
+    def test_rebuild(self):
+        """Tests that one graph object can be built on several datasets,
+        with each build replacing the previous graph.
+        """
+        self.setup()
+        graph_rep = nglpy.EmptyRegionGraph(
+            max_neighbors=self.max_neighbors,
+            beta=self.beta,
+            relaxed=self.relaxed,
+            p=self.p,
+        )
+        graph_rep.build(self.points[:2])
+        self.assertEqual(graph_rep.neighbors(), {0: (1,), 1: (0,)})
+
+        graph_rep.build(self.points)
+        expected_graph = {0: (1,), 1: (0, 2, 4), 2: (1, 3), 3: (2,), 4: (1,)}
+        self.assertEqual(graph_rep.neighbors(), expected_graph)
+
 
 # TODO: Test if the kmax parameter ever gets used in this version of
 # NGL, since it does not require ANN, I am assuming it does a brute

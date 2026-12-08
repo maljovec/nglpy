@@ -1,15 +1,15 @@
 """
-    This module abstracts some of the ugliness of interfacing with C++
-    from Python by providing an easy-to-use interface to the
-    Neighborhood Graph Library (NGL) originally developed by Carlos
-    Correa.
+This module abstracts some of the ugliness of interfacing with C++
+from Python by providing an easy-to-use interface to the
+Neighborhood Graph Library (NGL) originally developed by Carlos
+Correa.
 """
 
 import sklearn.neighbors
 
 from nglpy import utils
 
-from .ngl import nglGraph, vectorDouble, vectorInt
+from ._ngl import nglGraph
 
 
 class EmptyRegionGraph(nglGraph):
@@ -82,6 +82,7 @@ class EmptyRegionGraph(nglGraph):
 
         """
 
+        super().__init__()
         utils.consume_extra_args(kwargs)
 
         self.max_neighbors = max_neighbors
@@ -103,7 +104,7 @@ class EmptyRegionGraph(nglGraph):
         if self.max_neighbors >= rows:
             # Let the C++ side worry about this, do not build the knn in
             # python for a fully connected graph
-            edges = vectorInt()
+            edges = []
         else:
             knn = sklearn.neighbors.NearestNeighbors(n_neighbors=self.max_neighbors)
             knn.fit(X)
@@ -126,15 +127,15 @@ class EmptyRegionGraph(nglGraph):
             for edge in pairs:
                 edgeList.append(edge[0])
                 edgeList.append(edge[1])
-            edges = vectorInt(edgeList)
+            edges = edgeList
 
         if self.relaxed:
             graph = "relaxed beta skeleton"
         else:
             graph = "beta skeleton"
 
-        super(EmptyRegionGraph, self).__init__(
-            vectorDouble(flattened_X),
+        self._build(
+            flattened_X,
             rows,
             cols,
             graph,

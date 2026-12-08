@@ -7,7 +7,7 @@
 
 from nglpy import utils
 
-from .ngl import nglGraph, vectorDouble, vectorInt
+from ._ngl import nglGraph
 
 
 class PrebuiltGraph(nglGraph):
@@ -38,6 +38,7 @@ class PrebuiltGraph(nglGraph):
 
         """
 
+        super().__init__()
         utils.consume_extra_args(kwargs)
         self.edges = edges
 
@@ -57,10 +58,10 @@ class PrebuiltGraph(nglGraph):
         for edge in pairs:
             edgeList.append(int(edge[0]))
             edgeList.append(int(edge[1]))
-        edges = vectorInt(edgeList)
+        edges = edgeList
 
-        super(PrebuiltGraph, self).__init__(
-            vectorDouble(flattened_X),
+        self._build(
+            flattened_X,
             rows,
             cols,
             "none",
