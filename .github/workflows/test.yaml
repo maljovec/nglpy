@@ -10,8 +10,8 @@ jobs:
         minor_version: [11, 12, 13, 14, 15]
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: 3.${{ matrix.minor_version }}
       - name: update pip
@@ -23,7 +23,7 @@ jobs:
       - run: python -m pip install swig==4.5.1
       - run: make
       - run: tox -e py3${{ matrix.minor_version }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage.${{ matrix.os }}.py3${{ matrix.minor_version }}
           include-hidden-files: true
@@ -32,8 +32,8 @@ jobs:
     needs: tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: .
       - run: pip install coverage
@@ -42,7 +42,7 @@ jobs:
           coverage report --fail-under=95
           coverage lcov
       - name: publish coverage to Coveralls
-        uses: coverallsapp/github-action@master
+        uses: coverallsapp/github-action@v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path-to-lcov: ./coverage.lcov
+          file: ./coverage.lcov
