@@ -8,6 +8,8 @@ on:
 jobs:
   push_tag:
     name: Push Tag
+    # workflow_run fires on every completed Test run, including failed ones
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +51,10 @@ jobs:
     needs: build_wheels
     name: Publish Wheels and Source Distribution
     runs-on: ubuntu-latest
+    # Uploads use PyPI trusted publishing, configured for this workflow and environment
+    environment: pypi
+    permissions:
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,5 +74,4 @@ jobs:
       - name: Publish wheels to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          password: ${{ secrets.PYPI_API_TOKEN }}
-          packages_dir: wheelhouse/
+          packages-dir: wheelhouse/
