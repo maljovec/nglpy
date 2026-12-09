@@ -8,7 +8,6 @@ on:
 jobs:
   push_tag:
     name: Push Tag
-    # workflow_run fires on every completed Test run, including failed ones
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -51,7 +50,6 @@ jobs:
     needs: build_wheels
     name: Publish Wheels and Source Distribution
     runs-on: ubuntu-latest
-    # Uploads use PyPI trusted publishing, configured for this workflow and environment
     environment: pypi
     permissions:
       id-token: write
