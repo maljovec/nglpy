@@ -1,5 +1,5 @@
 """
-    Utility library for NGLPy
+Utility library for NGLPy
 """
 
 import warnings

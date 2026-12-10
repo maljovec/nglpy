@@ -1,8 +1,8 @@
 """
-    This module abstracts some of the ugliness of interfacing with C++
-    from Python by providing an easy-to-use interface to the
-    Neighborhood Graph Library (NGL) originally developed by Carlos
-    Correa.
+This module abstracts some of the ugliness of interfacing with C++
+from Python by providing an easy-to-use interface to the
+Neighborhood Graph Library (NGL) originally developed by Carlos
+Correa.
 """
 
 from nglpy import utils
