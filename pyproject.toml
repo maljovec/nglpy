@@ -42,10 +42,6 @@ Source = "https://github.com/maljovec/nglpy"
 skips = ["B101"]
 exclude_dirs = ["tests", ".tox", ".venv"]
 
-[tool.black]
-line-length = 88
-target-version = ['py37']
-
 [tool.cibuildwheel]
 build = ["cp311-*", "cp312-*", "cp313-*", "cp314-*", "cp315-*"]
 test-requires = ["pytest"]
@@ -57,9 +53,6 @@ test-skip = ["*-musllinux_*", "*-win32"]
 # Python builds otherwise target 10.9
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "10.14"
-
-[tool.isort]
-profile = "black"
 
 [tool.mypy]
 ignore_missing_imports = true
@@ -89,3 +82,10 @@ metadata.version.provider = "scikit_build_core.metadata.setuptools_scm"
 wheel.exclude = ["nglpy/tests"]
 
 [tool.setuptools_scm]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
