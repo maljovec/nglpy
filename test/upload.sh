@@ -1,4 +1,4 @@
 #!/bin/sh
 
-python setup.py sdist
+python -m build --sdist
 twine upload --repository pypitest dist/*

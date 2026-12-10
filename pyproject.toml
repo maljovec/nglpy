@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=45", "setuptools_scm[toml]>=6.2", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["scikit-build-core>=0.10", "nanobind>=2.0", "setuptools_scm[toml]>=6.2"]
+build-backend = "scikit_build_core.build"
 
 [project]
 name = "nglpy"
@@ -8,6 +8,7 @@ authors = [
     {name = "Dan Maljovec", email = "maljovec002@gmail.com"},
 ]
 readme = "README.rst"
+description = "A wrapper library for exposing the C++ neighborhood graph library (NGL) for computing empty region graphs to python"
 classifiers = [
 	"Development Status :: 3 - Alpha",
 	"Intended Audience :: Science/Research",
@@ -26,7 +27,7 @@ keywords = [
         "Gabriel graph",
     ]
 requires-python = ">=3.11"
-dynamic = ["version", "description"]
+dynamic = ["version"]
 dependencies = [
     "scipy",
     "numpy",
@@ -52,9 +53,6 @@ test-sources = ["nglpy/tests"]
 test-command = "pytest nglpy/tests"
 test-skip = ["*-musllinux_*", "*-win32"]
 
-[tool.distutils.bdist_wheel]
-universal = true
-
 [tool.isort]
 profile = "black"
 
@@ -79,5 +77,10 @@ addopts = [
 	"--cov=nglpy",
 ]
 testpaths = ["tests"]
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+metadata.version.provider = "scikit_build_core.metadata.setuptools_scm"
+wheel.exclude = ["nglpy/tests"]
 
 [tool.setuptools_scm]

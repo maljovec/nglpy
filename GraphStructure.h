@@ -60,6 +60,11 @@ public:
                                 ngl::NGLParams<T> params);
 
   /**
+   * Constructs an empty graph with no points or edges
+   */
+  GraphStructure() {}
+
+  /**
    * Constructor that will decompose a passed in dataset, note the user passes
    * in a list of candidate edges from which it will prune accordingly using ngl
    * @param Xin flattened vector of input data in row-major order
