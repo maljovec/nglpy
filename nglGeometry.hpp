@@ -47,7 +47,9 @@ namespace ngl
 	class Geometry
   {
 	 public:
-		static unsigned int D;
+		// Per thread, so graphs of different dimensions can be built
+		// concurrently once the Python binding releases the GIL
+		static thread_local unsigned int D;
 		static void init(unsigned int d)
 		{
 			D = d;

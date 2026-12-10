@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 
 #include "GraphStructure.h"
 
@@ -50,8 +51,15 @@ NB_MODULE(_ngl, m)
                if (e[i] < 0 || e[i] >= rows)
                  throw nb::index_error("edge index out of range");
 
-             self = Graph(x, rows, cols, graph, maxN, beta, e, numEdges,
-                          connect);
+             // Build into a local so no Python-visible state changes while
+             // the GIL is released; the inputs stay alive via X and edges
+             Graph result;
+             {
+               nb::gil_scoped_release release;
+               result = Graph(x, rows, cols, graph, maxN, beta, e, numEdges,
+                              connect);
+             }
+             self = std::move(result);
            },
            "X"_a, "graph"_a, "maxN"_a, "beta"_a, "edges"_a,
            "connect"_a = false)
