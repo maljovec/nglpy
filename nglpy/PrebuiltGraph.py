@@ -43,33 +43,10 @@ class PrebuiltGraph(nglGraph):
         self.edges = edges
 
     def build(self, X):
-        rows = len(X)
-        cols = len(X[0]) if rows > 0 else 0
-
-        flattened_X = [xij for Xi in X for xij in Xi]
-
-        # use pairs to prevent duplicates
-        # As seen here: https://bit.ly/1pUtpLh
-        seen = set()
-        pairs = [
-            x for x in self.edges if not (x in seen or x[::-1] in seen or seen.add(x))
-        ]
-        edgeList = []
-        for edge in pairs:
-            edgeList.append(int(edge[0]))
-            edgeList.append(int(edge[1]))
-        edges = edgeList
-
-        self._build(
-            flattened_X,
-            rows,
-            cols,
-            "none",
-            rows,
-            0,
-            edges,
-            False,
-        )
+        X = utils.as_points(X)
+        rows = X.shape[0]
+        edges = utils.unique_edges(utils.as_edges(self.edges))
+        self._build(X, "none", rows, 0, edges, False)
 
     def neighbors(self, idx=None):
         """Returns the list of neighbors associated to a particular

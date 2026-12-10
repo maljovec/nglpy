@@ -5,6 +5,7 @@ Neighborhood Graph Library (NGL) originally developed by Carlos
 Correa.
 """
 
+import numpy as np
 import sklearn.neighbors
 
 from nglpy import utils
@@ -91,12 +92,8 @@ class EmptyRegionGraph(nglGraph):
         self.p = p
 
     def build(self, X):
-        cols = 0
-        rows = len(X)
-        if rows > 0:
-            cols = len(X[0])
-
-        flattened_X = [xij for Xi in X for xij in Xi]
+        X = utils.as_points(X)
+        rows = X.shape[0]
 
         if self.max_neighbors <= 0:
             self.max_neighbors = rows - 1
@@ -104,46 +101,21 @@ class EmptyRegionGraph(nglGraph):
         if self.max_neighbors >= rows:
             # Let the C++ side worry about this, do not build the knn in
             # python for a fully connected graph
-            edges = []
+            edges = utils.as_edges([])
         else:
             knn = sklearn.neighbors.NearestNeighbors(n_neighbors=self.max_neighbors)
             knn.fit(X)
-            edges = knn.kneighbors(X, return_distance=False)
-
-            # use pairs to prevent duplicates
-            pairs = []
-            for e1 in range(0, edges.shape[0]):
-                for col in range(0, edges.shape[1]):
-                    e2 = edges.item(e1, col)
-                    if e1 != e2:
-                        pairs.append((e1, e2))
-
-            # As seen here: https://bit.ly/1pUtpLh
-            seen = set()
-            pairs = [
-                x for x in pairs if not (x in seen or x[::-1] in seen or seen.add(x))
-            ]
-            edgeList = []
-            for edge in pairs:
-                edgeList.append(edge[0])
-                edgeList.append(edge[1])
-            edges = edgeList
+            neighbors = knn.kneighbors(X, return_distance=False)
+            sources = np.repeat(np.arange(rows), neighbors.shape[1])
+            edges = np.column_stack((sources, neighbors.ravel()))
+            edges = utils.unique_edges(edges[edges[:, 0] != edges[:, 1]])
 
         if self.relaxed:
             graph = "relaxed beta skeleton"
         else:
             graph = "beta skeleton"
 
-        self._build(
-            flattened_X,
-            rows,
-            cols,
-            graph,
-            self.max_neighbors,
-            self.beta,
-            edges,
-            False,
-        )
+        self._build(X, graph, self.max_neighbors, self.beta, edges, False)
 
     def neighbors(self, idx=None):
         """Returns the list of neighbors associated to a particular

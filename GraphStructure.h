@@ -38,6 +38,8 @@
 
 #include "ngl.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <map>
 #include <vector>
 #include <set>
@@ -67,7 +69,7 @@ public:
   /**
    * Constructor that will decompose a passed in dataset, note the user passes
    * in a list of candidate edges from which it will prune accordingly using ngl
-   * @param Xin flattened vector of input data in row-major order
+   * @param Xin rows-by-cols input data in row-major order
    * @param rows int specifying the number of points in this data set
    * @param cols int specifying the number of dimensions in this data set
    * @param graph a string specifying the type of neighborhood graph to build.
@@ -77,12 +79,14 @@ public:
    *        value used if the neighborhood type is a beta-skeleton, otherwise
    *        ignored
    * @param edgeIndices an optional list of edges specified as a flattened
-   *        n-by-2 array to use as the underlying graph structure (will be
-   *        pruned by ngl)
+   *        numEdges-by-2 array to use as the underlying graph structure (will
+   *        be pruned by ngl)
+   * @param numEdges the number of edges in edgeIndices; if zero, every pair
+   *        of points is a candidate edge
    */
-  GraphStructure(std::vector<T> &Xin, int rows, int cols, std::string graph,
-                 int maxN, T beta, std::vector<int> &edgeIndices,
-                 bool connect = false);
+  GraphStructure(const T *Xin, int rows, int cols, std::string graph,
+                 int maxN, T beta, const int64_t *edgeIndices,
+                 size_t numEdges, bool connect = false);
 
   /**
    * Returns the number of input dimensions in the associated dataset
@@ -140,7 +144,7 @@ public:
    * Returns a map where the key is the index of a point and the value is a set
    * of indices that are connected to that index
    */
-  std::map<int, std::set<int>> full_graph();
+  const std::map<int, std::set<int>> &full_graph() const;
 
   /**
    * Returns a list of indices marked as neighbors to the specified sample given
@@ -164,8 +168,9 @@ private:
    * approximating the gradient flow behavior
    * @param data a matrix of input points upon which we will construct a
    *        neighborhood graph.
-   * @param edgeIndices a vector of nonegative integer indices representing
-   *        a flattened array of pre-computed edge indices to use for pruning.
+   * @param edgeIndices nonnegative integer indices representing a flattened
+   *        numEdges-by-2 array of pre-computed edge indices to use for pruning.
+   * @param numInputEdges the number of edges in edgeIndices.
    * @param type a string specifying the type of neighborhood graph to build.
    * @param beta floating point value used for the beta skeleton computation.
    * @param kmax an integer representing the maximum number of k-nearest
@@ -175,7 +180,7 @@ private:
    *        the point samples and connect the closest points between separate
    *        components until everything is one single component)
    */
-  void compute_neighborhood(std::vector<int> &edgeIndices,
+  void compute_neighborhood(const int64_t *edgeIndices, size_t numInputEdges,
                             std::string type, T beta, int &kmax,
                             bool connect = false);
 
