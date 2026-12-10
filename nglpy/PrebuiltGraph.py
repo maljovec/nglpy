@@ -40,12 +40,13 @@ class PrebuiltGraph(nglGraph):
 
         super().__init__()
         utils.consume_extra_args(kwargs)
-        self.edges = edges
+        # Not self.edges, which would shadow the edges() method
+        self._input_edges = edges
 
     def build(self, X):
         X = utils.as_points(X)
         rows = X.shape[0]
-        edges = utils.unique_edges(utils.as_edges(self.edges))
+        edges = utils.unique_edges(utils.as_edges(self._input_edges))
         self._build(X, "none", rows, 0, edges, False)
 
     def neighbors(self, idx=None):

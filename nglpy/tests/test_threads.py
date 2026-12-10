@@ -13,7 +13,7 @@ import nglpy
 def build(X, relaxed):
     graph = nglpy.EmptyRegionGraph(max_neighbors=15, relaxed=relaxed)
     graph.build(X)
-    return graph.full_graph()
+    return graph.full_graph(), graph.edges()
 
 
 class TestThreads(unittest.TestCase):
@@ -32,8 +32,9 @@ class TestThreads(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
             concurrent = list(pool.map(lambda job: build(*job), jobs))
 
-        for full, expected_full in zip(concurrent, serial):
+        for (full, edges), (expected_full, expected_edges) in zip(concurrent, serial):
             self.assertEqual(full, expected_full)
+            np.testing.assert_array_equal(edges, expected_edges)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,8 @@ typedef nb::ndarray<const double, nb::ndim<2>, nb::c_contig, nb::device::cpu>
 typedef nb::ndarray<const int64_t, nb::shape<-1, 2>, nb::c_contig,
                     nb::device::cpu>
     EdgeArray;
+typedef nb::ndarray<nb::numpy, int64_t, nb::shape<-1, 2>, nb::c_contig>
+    EdgeResult;
 
 // SWIG returned std::set as a tuple, and downstream code (e.g., topopy)
 // compares against that, so keep the same shape.
@@ -80,5 +82,33 @@ NB_MODULE(_ngl, m)
              for (const auto &entry : self.full_graph())
                result[nb::int_(entry.first)] = to_tuple(entry.second);
              return result;
-           });
+           })
+      .def("edges",
+           [](Graph &self)
+           {
+             // The adjacency map and its sets are ordered, so emitting only
+             // i < j yields each edge once, already sorted
+             const auto &adjacency = self.full_graph();
+             size_t count = 0;
+             for (const auto &entry : adjacency)
+               for (int j : entry.second)
+                 if (entry.first < j)
+                   count++;
+
+             int64_t *data = new int64_t[2 * count];
+             size_t k = 0;
+             for (const auto &entry : adjacency)
+               for (int j : entry.second)
+                 if (entry.first < j)
+                 {
+                   data[k++] = entry.first;
+                   data[k++] = j;
+                 }
+
+             nb::capsule owner(data, [](void *p) noexcept
+                               { delete[] static_cast<int64_t *>(p); });
+             return EdgeResult(data, {count, 2}, owner);
+           },
+           "Return each undirected edge once as an (E, 2) int64 array with "
+           "column 0 < column 1, sorted lexicographically.");
 }
