@@ -49,6 +49,11 @@ test-sources = ["nglpy/tests"]
 test-command = "pytest nglpy/tests"
 test-skip = ["*-musllinux_*", "*-win32"]
 
+# nanobind uses C++17 aligned allocation, which needs macOS 10.14+; Intel
+# Python builds otherwise target 10.9
+[tool.cibuildwheel.macos.environment]
+MACOSX_DEPLOYMENT_TARGET = "10.14"
+
 [tool.mypy]
 ignore_missing_imports = true
 show_error_codes = true
