@@ -41,6 +41,6 @@
 #include "prebuiltNGLimpl.hpp"
 
 template<typename T>
-unsigned int ngl::Geometry<T>::D;
+thread_local unsigned int ngl::Geometry<T>::D;
 
 #endif

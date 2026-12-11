@@ -37,6 +37,8 @@
 #define PREBUILTNGLIMPLHPP
 
 #include <assert.h>
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 #include "nglGeometry.hpp"
 #include <algorithm>
@@ -56,15 +58,16 @@ namespace ngl
     {
     }
 
+    // edgeList holds numEdges (i, j) index pairs, flattened row-major
     prebuiltNGLPointSet(T*datain, unsigned int numPoints,
-                        std::vector<int> &edgeList)
+                        const int64_t *edgeList, size_t numEdges)
       : NGLPointSet<T>(datain, numPoints)
     {
       int *neighborCounts = new int[numPoints];
       for(unsigned int i = 0; i < numPoints; i++)
         neighborCounts[i] = 0;
 
-      for(unsigned int i = 0; i < edgeList.size(); i+=2)
+      for(size_t i = 0; i < 2*numEdges; i+=2)
       {
         int e1 = edgeList[i];
         int e2 = edgeList[i+1];
@@ -83,7 +86,7 @@ namespace ngl
       }
 
       neighborIndices = new int[neighborOffsets[numPoints-1]];
-      for(unsigned int i = 0; i < edgeList.size(); i+=2)
+      for(size_t i = 0; i < 2*numEdges; i+=2)
       {
         int e1 = edgeList[i];
         int e2 = edgeList[i+1];

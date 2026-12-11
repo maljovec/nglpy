@@ -44,7 +44,8 @@
 #include <sstream>
 
 template <typename T>
-void GraphStructure<T>::compute_neighborhood(std::vector<int> &edgeIndices,
+void GraphStructure<T>::compute_neighborhood(const int64_t *edgeIndices,
+                                             size_t numInputEdges,
                                              std::string type,
                                              T beta,
                                              int &kmax,
@@ -69,9 +70,10 @@ void GraphStructure<T>::compute_neighborhood(std::vector<int> &edgeIndices,
   ngl::IndexType *indices = NULL;
   int numEdges = 0;
 
-  if (edgeIndices.size() > 0)
+  if (numInputEdges > 0)
   {
-    P = new ngl::prebuiltNGLPointSet<T>(pts, numPts, edgeIndices);
+    P = new ngl::prebuiltNGLPointSet<T>(pts, numPts, edgeIndices,
+                                        numInputEdges);
   }
   else
   {
@@ -155,9 +157,10 @@ void GraphStructure<T>::compute_neighborhood(std::vector<int> &edgeIndices,
 }
 
 template <typename T>
-GraphStructure<T>::GraphStructure(std::vector<T> &Xin, int rows, int cols,
+GraphStructure<T>::GraphStructure(const T *Xin, int rows, int cols,
                                   std::string graph, int maxN, T beta,
-                                  std::vector<int> &edgeIndices, bool connect)
+                                  const int64_t *edgeIndices, size_t numEdges,
+                                  bool connect)
 {
 
   int M = cols;
@@ -175,7 +178,7 @@ GraphStructure<T>::GraphStructure(std::vector<T> &Xin, int rows, int cols,
 
   int kmax = maxN;
 
-  compute_neighborhood(edgeIndices, graph, beta, kmax, connect);
+  compute_neighborhood(edgeIndices, numEdges, graph, beta, kmax, connect);
 }
 
 template <typename T>
@@ -354,7 +357,7 @@ std::set<int> GraphStructure<T>::get_neighbors(int index)
 }
 
 template <typename T>
-std::map<int, std::set<int>> GraphStructure<T>::full_graph()
+const std::map<int, std::set<int>> &GraphStructure<T>::full_graph() const
 {
   return neighbors;
 }

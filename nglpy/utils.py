@@ -4,6 +4,8 @@ Utility library for NGLPy
 
 import warnings
 
+import numpy as np
+
 
 def consume_extra_args(fail_on_missing=False, **kwargs):
     """
@@ -34,3 +36,66 @@ def consume_extra_args(fail_on_missing=False, **kwargs):
         else:
             msg += "It will be ignored."
             warnings.warn(msg, UserWarning, stacklevel=3)
+
+
+def as_points(X):
+    """
+    Returns X as the C-contiguous float64 (N, D) array the C++ graph reads.
+
+    Parameters
+    ----------
+    X : array_like
+      An N-by-D data matrix.
+
+    Returns
+    -------
+    numpy.ndarray
+
+    """
+    X = np.ascontiguousarray(X, dtype=np.float64)
+    if X.size == 0:
+        X = X.reshape(len(X), 0)
+    if X.ndim != 2:
+        raise ValueError(f"X must be two-dimensional, got shape {X.shape}")
+    return X
+
+
+def as_edges(edges):
+    """
+    Returns edges as the C-contiguous int64 (E, 2) array the C++ graph reads.
+
+    Parameters
+    ----------
+    edges : array_like
+      A sequence of (i, j) index pairs.
+
+    Returns
+    -------
+    numpy.ndarray
+
+    """
+    return np.ascontiguousarray(np.asarray(edges, dtype=np.int64).reshape(-1, 2))
+
+
+def unique_edges(edges):
+    """
+    Drops repeated undirected edges, keeping the first occurrence of each
+    pair in its original order and orientation.
+
+    Parameters
+    ----------
+    edges : numpy.ndarray
+      An (E, 2) integer array of index pairs.
+
+    Returns
+    -------
+    numpy.ndarray
+
+    """
+    if len(edges) == 0:
+        return as_edges(edges)
+    lo = edges.min(axis=1)
+    hi = edges.max(axis=1)
+    keys = lo * (int(hi.max()) + 1) + hi
+    _, first = np.unique(keys, return_index=True)
+    return as_edges(edges[np.sort(first)])
