@@ -76,6 +76,9 @@ namespace ngl
 		virtual void initialize() = 0;
 		virtual void destroy() = 0;
 		virtual T contains(EdgeInfo<T> &edge, NGLPoint<T> &r) = 0;
+		// An uninitialized copy with the same parameters, so each thread can
+		// have its own scratch space
+		virtual EmptyRegionTest<T> *clone() = 0;
 		virtual ~EmptyRegionTest() { }
 	};
 	template<typename T>
@@ -108,6 +111,64 @@ namespace ngl
 		virtual void destroy()
     {
 		}
+
+		// Each point is pruned independently, so spread the points across
+		// OpenMP threads (when built with OpenMP), then concatenate the
+		// per-point results in point order so the edge list matches a serial
+		// run exactly
+		virtual void getNeighborGraph(NGLPointSet<T> &points,
+                                  IndexType **ptrIndices, int &numEdges)
+		{
+			assert(test);
+			const int numPoints = (int) points.numPoints;
+			const unsigned int dims = Geometry<T>::D;
+			std::vector< std::vector<IndexType> > pointNeighbors(numPoints);
+
+			#pragma omp parallel
+			{
+				// Worker threads have their own thread_local dimension and need
+				// their own test, which may hold scratch points
+				Geometry<T>::init(dims);
+				EmptyRegionTest<T> *localTest = test->clone();
+				localTest->initialize();
+
+				#pragma omp for schedule(dynamic, 64)
+				for(int i = 0; i < numPoints; i++)
+				{
+					IndexType *indices_i = 0;
+					int numNeighbors = 0;
+					pruneNeighbors(*localTest, (IndexType) i, points, &indices_i,
+                         numNeighbors);
+					for(int k = 0; k < numNeighbors; k++)
+					{
+						if((IndexType) i != indices_i[k])
+							pointNeighbors[i].push_back(indices_i[k]);
+					}
+					delete[] indices_i;
+				}
+
+				localTest->destroy();
+				delete localTest;
+			}
+
+			size_t count = 0;
+			for(int i = 0; i < numPoints; i++)
+				count += pointNeighbors[i].size();
+
+			*ptrIndices = new IndexType[2 * count];
+			IndexType *indices = *ptrIndices;
+			size_t k = 0;
+			for(int i = 0; i < numPoints; i++)
+			{
+				for(size_t j = 0; j < pointNeighbors[i].size(); j++)
+				{
+					indices[k++] = (IndexType) i;
+					indices[k++] = pointNeighbors[i][j];
+				}
+			}
+			numEdges = (int) count;
+		}
+
 		virtual void getNeighbors(NGLPoint<T> &p, NGLPointSet<T> &points,
                               IndexType **ptrIndices, int &numNeighbors)
     {
@@ -179,6 +240,17 @@ namespace ngl
                               IndexType **ptrIndices, int &numNeighbors)
     {
 			assert(test);
+			pruneNeighbors(*test, queryIndex, points, ptrIndices, numNeighbors);
+		}
+
+		// Prunes the candidates of one point. Safe to run concurrently for
+		// different points as long as each thread has its own test, since it
+		// skips the query point by index rather than with the shared valid
+		// flags.
+		virtual void pruneNeighbors(EmptyRegionTest<T> &test,
+                                IndexType queryIndex, NGLPointSet<T> &points,
+                                IndexType **ptrIndices, int &numNeighbors)
+    {
 			std::vector<IndexType> neighbors;
 
 			int candidateSize;
@@ -196,7 +268,7 @@ namespace ngl
 			for(int k = 0; k < candidateSize; k++ )
 			{
 				IndexType idx = candidateNeighbors[k];
-				if(!NGMethod<T>::isValid(idx)) continue;
+				if(idx == queryIndex) continue;
 
 				// Pre-compute edge information
 				edgeInfo.compute(p, points[idx]);
@@ -207,8 +279,8 @@ namespace ngl
 				{
 					if(j==k) continue;
 					IndexType idx2 = candidateNeighbors[j];
-					if(!NGMethod<T>::isValid(idx2)) continue;
-					T testresult = test->contains(edgeInfo, points[idx2]);
+					if(idx2 == queryIndex) continue;
+					T testresult = test.contains(edgeInfo, points[idx2]);
 					//DM: Use epsilon to ensure that the edge cases still
 					//    fail accordingly (this should fix a peculiarity
 					//    in the computation that was only manifested on
@@ -345,10 +417,10 @@ namespace ngl
 			}
 		}
 
-		virtual void getNeighbors(IndexType queryIndex, NGLPointSet<T> &points,
-                              IndexType **ptrIndices, int &numNeighbors)
+		virtual void pruneNeighbors(EmptyRegionTest<T> &test,
+                                IndexType queryIndex, NGLPointSet<T> &points,
+                                IndexType **ptrIndices, int &numNeighbors)
     {
-			assert(this->test);
 			std::vector<IndexType> neighbors;
 
 			int candidateSize;
@@ -381,7 +453,7 @@ namespace ngl
 			for(unsigned int k = 0; k < (unsigned int) candidateSize; k++ )
 			{
 				IndexType idx = candidateNeighbors[k];
-				if(!NGMethod<T>::isValid(idx))
+				if(idx == queryIndex)
           continue;
 
 				// Pre-compute edge information
@@ -397,9 +469,9 @@ namespace ngl
 					if(j==k)
             continue;
 					IndexType idx2 = candidateNeighbors[j];
-					if(!NGMethod<T>::isValid(idx2))
+					if(idx2 == queryIndex)
             continue;
-					T testresult = this->test->contains(edgeInfo, points[idx2]);
+					T testresult = test.contains(edgeInfo, points[idx2]);
 					//DM: Use epsilon to ensure that the edge cases still
 					//    fail accordingly (this should fix a peculiarity
 					//    in the computation that was only manifested on

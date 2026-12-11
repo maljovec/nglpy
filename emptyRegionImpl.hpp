@@ -46,6 +46,10 @@ namespace ngl
       virtual void destroy()
       {
       }
+      virtual EmptyRegionTest<T> *clone()
+      {
+        return new PassThrough<T>(*this);
+      }
       virtual T contains(EdgeInfo<T> &edge, NGLPoint<T> &r)
       {
           return 1;
@@ -65,6 +69,10 @@ namespace ngl
 		}
 		virtual void destroy()
 		{
+		}
+		virtual EmptyRegionTest<T> *clone()
+		{
+			return new RelativeNeighbor<T>(*this);
 		}
 		virtual T contains(EdgeInfo<T> &edge, NGLPoint<T> &r)
 		{
@@ -86,6 +94,10 @@ namespace ngl
 		}
 		virtual void destroy()
 		{
+		}
+		virtual EmptyRegionTest<T> *clone()
+		{
+			return new Gabriel<T>(*this);
 		}
 		virtual T contains(EdgeInfo<T> &edge, NGLPoint<T> &r)
 		{
@@ -120,6 +132,10 @@ namespace ngl
 			Geometry<T>::deallocate(rp);
 			Geometry<T>::deallocate(qp);
 			Geometry<T>::deallocate(proj);
+		}
+		virtual EmptyRegionTest<T> *clone()
+		{
+			return new EllipticGabriel<T>(*this);
 		}
 		virtual T contains(EdgeInfo<T> &edge, NGLPoint<T> &r)
 		{
@@ -163,6 +179,10 @@ namespace ngl
 			Geometry<T>::deallocate(rp);
 			Geometry<T>::deallocate(qp);
 			Geometry<T>::deallocate(proj);
+		}
+		virtual EmptyRegionTest<T> *clone()
+		{
+			return new BSkeleton<T>(*this);
 		}
 		virtual T contains(EdgeInfo<T> &edge, NGLPoint<T> &r)
 		{
@@ -221,6 +241,10 @@ namespace ngl
 			Geometry<T>::deallocate(rp);
 			Geometry<T>::deallocate(qp);
 			Geometry<T>::deallocate(rq);
+		}
+		virtual EmptyRegionTest<T> *clone()
+		{
+			return new Diamond<T>(*this);
 		}
 		virtual T contains(EdgeInfo<T> &edge, NGLPoint<T> &r)
 		{
