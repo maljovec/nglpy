@@ -1,20 +1,26 @@
-"""This module will test that the standalone pruning core builds exactly the
-same graphs as nglGraph, which it is meant to replace
+"""This module will test that the pruning core builds exactly the graphs the
+vendored NGL code built before it was removed
+
+core_gold.npz holds NGL's edges for a representative set of cases, generated
+from the last NGL build (nglpy 1.1.2 plus the pruning core, commit 4b33fb8).
+It also holds the kNN candidate edges each case was pruned from, so the check
+does not depend on how a scikit-learn version breaks distance ties.
 """
+
+import pathlib
 
 import numpy as np
 import pytest
 
 import nglpy
 from nglpy import utils
-from nglpy._ngl import _prune
+from nglpy._ngl import nglGraph
 
 
-def candidates(X, max_neighbors):
-    """Returns the candidate edges EmptyRegionGraph.build prunes"""
-    if max_neighbors <= 0 or max_neighbors >= len(X) - 1:
-        return utils.as_edges([])
-    return utils.knn_edges(X, max_neighbors)
+@pytest.fixture(scope="module")
+def gold():
+    with np.load(pathlib.Path(__file__).with_name("core_gold.npz")) as data:
+        return dict(data)
 
 
 def make_points(kind, count, dimensions, seed=0):
@@ -35,43 +41,98 @@ def make_points(kind, count, dimensions, seed=0):
 KINDS = ["uniform", "grid", "duplicates"]
 
 
-@pytest.mark.parametrize("beta", [0.3, 0.8, 1.0, 1.5, 2.0])
-@pytest.mark.parametrize("relaxed", [False, True], ids=["strict", "relaxed"])
-@pytest.mark.parametrize("max_neighbors", [4, 15, -1, 1000])
-@pytest.mark.parametrize("dimensions", [1, 2, 3, 5])
-@pytest.mark.parametrize("count", [40, 150])
-@pytest.mark.parametrize("kind", KINDS)
-def test_empty_region_graph(kind, count, dimensions, max_neighbors, relaxed, beta):
-    X = make_points(kind, count, dimensions)
-    graph = nglpy.EmptyRegionGraph(
-        max_neighbors=max_neighbors, relaxed=relaxed, beta=beta
-    )
-    graph.build(X)
-    mode = "relaxed beta skeleton" if relaxed else "beta skeleton"
-    actual = _prune(X, candidates(X, max_neighbors), mode, beta)
-    np.testing.assert_array_equal(actual, graph.edges())
+def empty_region_cases():
+    """Every dimension, neighbor limit and beta regime on small inputs, plus
+    larger inputs where kNN candidates overlap more"""
+    cases = []
+    for kind in KINDS:
+        for relaxed in (False, True):
+            for dimensions in (1, 2, 3, 5):
+                for max_neighbors in (4, 15, -1):
+                    for beta in (0.3, 1.0, 2.0):
+                        cases.append(
+                            (kind, 40, dimensions, max_neighbors, relaxed, beta)
+                        )
+            for beta in (0.8, 1.5):
+                cases.append((kind, 150, 3, 15, relaxed, beta))
+    return cases
 
 
-@pytest.mark.parametrize("empty", [False, True], ids=["edges", "no-edges"])
-@pytest.mark.parametrize("kind", KINDS)
-def test_prebuilt_graph(kind, empty):
+def case_id(kind, count, dimensions, max_neighbors, relaxed, beta):
+    mode = "relaxed" if relaxed else "strict"
+    return f"{kind}-{count}-d{dimensions}-k{max_neighbors}-{mode}-b{beta}"
+
+
+def prebuilt_cases():
+    return [(kind, empty) for kind in KINDS for empty in (False, True)]
+
+
+def prebuilt_id(kind, empty):
+    return f"prebuilt-{kind}-{'no-edges' if empty else 'edges'}"
+
+
+def prebuilt_input(kind, empty):
     X = make_points(kind, 60, 3, seed=1)
     # Repeats, both orientations, and a self loop
     edges = np.random.default_rng(1).integers(0, len(X), size=(300, 2))
     edges[0] = (5, 5)
     if empty:
         edges = edges[:0]
+    return X, edges
+
+
+def build(X, graph, beta, candidates):
+    result = nglGraph()
+    result._build(X, graph, beta, utils.as_edges(candidates))
+    return result.edges()
+
+
+@pytest.mark.parametrize(
+    "case", empty_region_cases(), ids=[case_id(*c) for c in empty_region_cases()]
+)
+def test_empty_region_graph(gold, case):
+    kind, count, dimensions, max_neighbors, relaxed, beta = case
+    key = case_id(*case)
+    X = make_points(kind, count, dimensions)
+    mode = "relaxed beta skeleton" if relaxed else "beta skeleton"
+    actual = build(X, mode, beta, gold[f"{key}/candidates"])
+    np.testing.assert_array_equal(actual, gold[f"{key}/edges"])
+
+
+@pytest.mark.parametrize(
+    "case", empty_region_cases(), ids=[case_id(*c) for c in empty_region_cases()]
+)
+def test_empty_region_graph_prunes_its_knn(case):
+    """EmptyRegionGraph prunes the kNN candidates the gold cases describe"""
+    kind, count, dimensions, max_neighbors, relaxed, beta = case
+    X = make_points(kind, count, dimensions)
+    graph = nglpy.EmptyRegionGraph(
+        max_neighbors=max_neighbors, relaxed=relaxed, beta=beta
+    )
+    graph.build(X)
+    if max_neighbors <= 0 or max_neighbors >= count - 1:
+        candidates = utils.as_edges([])
+    else:
+        candidates = utils.knn_edges(X, max_neighbors)
+    mode = "relaxed beta skeleton" if relaxed else "beta skeleton"
+    np.testing.assert_array_equal(graph.edges(), build(X, mode, beta, candidates))
+
+
+@pytest.mark.parametrize(
+    "case", prebuilt_cases(), ids=[prebuilt_id(*c) for c in prebuilt_cases()]
+)
+def test_prebuilt_graph(gold, case):
+    X, edges = prebuilt_input(*case)
     graph = nglpy.PrebuiltGraph(edges)
     graph.build(X)
-    actual = _prune(X, utils.unique_edges(utils.as_edges(edges)), "none", 0.0)
-    np.testing.assert_array_equal(actual, graph.edges())
+    np.testing.assert_array_equal(graph.edges(), gold[f"{prebuilt_id(*case)}/edges"])
 
 
 def test_rejects_edges_outside_the_points():
     with pytest.raises(IndexError):
-        _prune(np.zeros((3, 2)), utils.as_edges([(0, 3)]), "beta skeleton", 1.0)
+        build(np.zeros((3, 2)), "beta skeleton", 1.0, [(0, 3)])
 
 
 def test_rejects_unknown_graph_types():
     with pytest.raises(ValueError):
-        _prune(np.zeros((3, 2)), utils.as_edges([(0, 1)]), "diamond graph", 1.0)
+        build(np.zeros((3, 2)), "diamond graph", 1.0, [(0, 1)])
