@@ -96,7 +96,6 @@ class EmptyRegionGraph(nglGraph):
         # every pair is a candidate
         max_neighbors = self.max_neighbors
         if max_neighbors <= 0 or max_neighbors >= rows - 1:
-            max_neighbors = rows - 1
             # Let the C++ side worry about this, do not build the knn in
             # python for a fully connected graph
             edges = utils.as_edges([])
@@ -108,7 +107,7 @@ class EmptyRegionGraph(nglGraph):
         else:
             graph = "beta skeleton"
 
-        self._build(X, graph, max_neighbors, self.beta, edges, False)
+        self._build(X, graph, self.beta, edges)
 
     def neighbors(self, idx=None):
         """Returns the list of neighbors associated to a particular
