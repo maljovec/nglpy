@@ -45,9 +45,8 @@ class PrebuiltGraph(nglGraph):
 
     def build(self, X):
         X = utils.as_points(X)
-        rows = X.shape[0]
         edges = utils.unique_edges(utils.as_edges(self._input_edges))
-        self._build(X, "none", rows, 0, edges, False)
+        self._build(X, "none", 0, edges)
 
     def neighbors(self, idx=None):
         """Returns the list of neighbors associated to a particular
