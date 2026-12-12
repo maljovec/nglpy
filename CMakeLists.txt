@@ -7,6 +7,13 @@ find_package(nanobind CONFIG REQUIRED)
 # NOMINSIZE keeps the usual -O3 release flags instead of optimizing for size
 nanobind_add_module(_ngl NOMINSIZE ngl_bindings.cpp GraphStructure.cpp UnionFind.cpp)
 
+# Fusing multiply-adds changes rounding, which decides whether points exactly
+# on an empty region's boundary block an edge; keep it off so every platform
+# builds the same graph
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(_ngl PRIVATE -ffp-contract=off)
+endif()
+
 # Prune points in parallel where OpenMP is available; otherwise (e.g., Apple
 # clang without libomp) the pragmas are ignored and pruning runs serially.
 # Off by default on Windows, where the wheel would need vcomp140.dll, which

@@ -1,0 +1,305 @@
+/******************************************************************************
+ * Software License Agreement (BSD License)                                   *
+ *                                                                            *
+ * The empty region tests below follow the NGL library,                       *
+ * Copyright 2012 Carlos D. Correa (info@ngraph.org), BSD licensed.           *
+ *                                                                            *
+ * See the LICENSE file for the full license text.                            *
+ ******************************************************************************/
+
+// Builds neighborhood graphs by pruning candidate edges.
+//
+// Every point i starts with a list of candidate neighbors (usually its k
+// nearest neighbors, or every point). An edge (i, j) survives when no other
+// candidate of i lies inside the edge's empty region. The region's shape is
+// set by a small test type whose margin() is <= 0 for points inside it.
+#ifndef NGLPY_PRUNING_HPP
+#define NGLPY_PRUNING_HPP
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <utility>
+#include <vector>
+
+namespace nglpy
+{
+
+// A read-only, row-major view of count points with dims coordinates each
+template <typename T>
+struct Points
+{
+  const T *data;
+  int64_t count;
+  int64_t dims;
+
+  const T *operator[](int64_t i) const { return data + i * dims; }
+};
+
+// Compressed sparse rows: the neighbors of point i are
+// indices[offsets[i]] up to (not including) indices[offsets[i + 1]]
+struct Adjacency
+{
+  std::vector<int64_t> offsets;
+  std::vector<int64_t> indices;
+
+  int64_t size(int64_t i) const { return offsets[i + 1] - offsets[i]; }
+  const int64_t *begin(int64_t i) const { return indices.data() + offsets[i]; }
+};
+
+// Lists each undirected input edge under both endpoints, in input order
+inline Adjacency from_edges(const int64_t *edges, int64_t numEdges,
+                            int64_t numPoints)
+{
+  Adjacency result;
+  result.offsets.assign(numPoints + 1, 0);
+  for (int64_t e = 0; e < numEdges; e++)
+  {
+    result.offsets[edges[2 * e] + 1]++;
+    result.offsets[edges[2 * e + 1] + 1]++;
+  }
+  for (int64_t i = 0; i < numPoints; i++)
+    result.offsets[i + 1] += result.offsets[i];
+
+  result.indices.resize(result.offsets[numPoints]);
+  std::vector<int64_t> next(result.offsets.begin(), result.offsets.end() - 1);
+  for (int64_t e = 0; e < numEdges; e++)
+  {
+    int64_t a = edges[2 * e];
+    int64_t b = edges[2 * e + 1];
+    result.indices[next[a]++] = b;
+    result.indices[next[b]++] = a;
+  }
+  return result;
+}
+
+// Merges directed neighbor lists into a symmetric adjacency whose rows are
+// sorted and free of repeats
+inline Adjacency symmetrize(const std::vector<std::vector<int64_t>> &directed)
+{
+  int64_t numPoints = (int64_t)directed.size();
+  std::vector<std::vector<int64_t>> rows(directed);
+  for (int64_t i = 0; i < numPoints; i++)
+    for (int64_t j : directed[i])
+      rows[j].push_back(i);
+
+  Adjacency result;
+  result.offsets.assign(numPoints + 1, 0);
+  for (int64_t i = 0; i < numPoints; i++)
+  {
+    std::sort(rows[i].begin(), rows[i].end());
+    rows[i].erase(std::unique(rows[i].begin(), rows[i].end()), rows[i].end());
+    result.offsets[i + 1] = result.offsets[i] + (int64_t)rows[i].size();
+  }
+  result.indices.reserve(result.offsets[numPoints]);
+  for (const auto &row : rows)
+    result.indices.insert(result.indices.end(), row.begin(), row.end());
+  return result;
+}
+
+template <typename T>
+T distance2(const T *a, const T *b, int64_t dims)
+{
+  T sum = 0;
+  for (int64_t d = 0; d < dims; d++)
+    sum += (a[d] - b[d]) * (a[d] - b[d]);
+  return sum;
+}
+
+// The edge from p to q, with the quantities every test needs
+template <typename T>
+struct Edge
+{
+  const T *p;
+  const T *q;
+  int64_t dims;
+  T len2;
+  T radius2;
+
+  Edge(const T *p, const T *q, int64_t dims)
+      : p(p), q(q), dims(dims), len2(distance2(p, q, dims)), radius2(len2 / 4)
+  {
+  }
+
+  // The point a fraction t of the way from p to q, in dimension d
+  T along(T t, int64_t d) const { return (1 - t) * p[d] + t * q[d]; }
+};
+
+// Keeps every candidate edge, for graphs given up front
+template <typename T>
+struct KeepAll
+{
+  static constexpr bool prunes = false;
+  T margin(const Edge<T> &, const T *) const { return 1; }
+};
+
+// The lune-based beta-skeleton: beta = 1 is the Gabriel graph and beta = 2
+// the relative neighborhood graph
+template <typename T>
+struct BetaSkeleton
+{
+  static constexpr bool prunes = true;
+  T beta;
+
+  // NGL stored beta as a float, and the graphs depend on that rounding
+  explicit BetaSkeleton(T beta) : beta((T)(float)beta) {}
+
+  T margin(const Edge<T> &e, const T *r) const
+  {
+    if (beta < 1.0)
+      return circleMargin(e, r);
+    return luneMargin(e, r);
+  }
+
+private:
+  // For beta < 1 the region is the intersection of two large circles through
+  // p and q, so measure r against the circle on r's side of the edge
+  T circleMargin(const Edge<T> &e, const T *r) const
+  {
+    T r2 = e.radius2 / (beta * beta);
+    T delta = std::sqrt(r2 - e.radius2);
+
+    T rDotQ = 0;
+    T qDotQ = 0;
+    for (int64_t d = 0; d < e.dims; d++)
+    {
+      rDotQ += (r[d] - e.p[d]) * (e.q[d] - e.p[d]);
+      qDotQ += (e.q[d] - e.p[d]) * (e.q[d] - e.p[d]);
+    }
+    T t = rDotQ / qDotQ;
+
+    // Split r's offset from p into a part along the edge and a part away
+    // from it
+    T toProjection2 = 0;
+    T alongFromMid2 = 0;
+    for (int64_t d = 0; d < e.dims; d++)
+    {
+      T projection = e.along(t, d);
+      T midpoint = e.along(0.5, d);
+      toProjection2 += (r[d] - projection) * (r[d] - projection);
+      alongFromMid2 += (projection - midpoint) * (projection - midpoint);
+    }
+    T away = std::sqrt(toProjection2) + delta;
+    T distance2ToCenter = alongFromMid2 + away * away;
+    return distance2ToCenter - r2;
+  }
+
+  // For beta >= 1 the region is the intersection of two circles centered on
+  // the edge
+  T luneMargin(const Edge<T> &e, const T *r) const
+  {
+    T r2 = e.radius2 * beta * beta;
+    T d1 = 0;
+    T d2 = 0;
+    for (int64_t d = 0; d < e.dims; d++)
+    {
+      T c1 = e.along(beta / 2.0, d);
+      T c2 = e.along(1.0 - beta / 2.0, d);
+      d1 += (r[d] - c1) * (r[d] - c1);
+      d2 += (r[d] - c2) * (r[d] - c2);
+    }
+    return std::max(d2 - r2, d1 - r2);
+  }
+};
+
+// True when no candidate in blockers lies inside the region of the edge from
+// point i to point j. NGL compares against epsilon, not zero, so points on
+// the boundary block the edge on every platform.
+template <typename T, typename Test>
+bool regionIsEmpty(const Test &test, const Edge<T> &edge,
+                   const Points<T> &points, int64_t i, int64_t skip,
+                   const int64_t *blockers, int64_t numBlockers)
+{
+  for (int64_t b = 0; b < numBlockers; b++)
+  {
+    if (b == skip || blockers[b] == i)
+      continue;
+    if (test.margin(edge, points[blockers[b]]) <=
+        std::numeric_limits<T>::epsilon())
+      return false;
+  }
+  return true;
+}
+
+// Strict pruning: each candidate edge is tested against all of i's other
+// candidates
+template <typename T, typename Test>
+std::vector<int64_t> pruneStrict(const Test &test, const Points<T> &points,
+                                 int64_t i, const int64_t *candidates,
+                                 int64_t numCandidates)
+{
+  std::vector<int64_t> kept;
+  for (int64_t k = 0; k < numCandidates; k++)
+  {
+    int64_t j = candidates[k];
+    if (j == i)
+      continue;
+    Edge<T> edge(points[i], points[j], points.dims);
+    if (edge.len2 == 0)
+      continue;
+    if (!Test::prunes ||
+        regionIsEmpty(test, edge, points, i, k, candidates, numCandidates))
+      kept.push_back(j);
+  }
+  return kept;
+}
+
+// Relaxed pruning: candidates are visited nearest first, and each edge is
+// tested only against the neighbors already kept
+template <typename T, typename Test>
+std::vector<int64_t> pruneRelaxed(const Test &test, const Points<T> &points,
+                                  int64_t i, const int64_t *candidates,
+                                  int64_t numCandidates)
+{
+  std::vector<std::pair<T, int64_t>> nearest(numCandidates);
+  for (int64_t k = 0; k < numCandidates; k++)
+    nearest[k] = {distance2(points[i], points[candidates[k]], points.dims),
+                  candidates[k]};
+  std::sort(nearest.begin(), nearest.end());
+
+  std::vector<int64_t> kept;
+  for (const auto &candidate : nearest)
+  {
+    int64_t j = candidate.second;
+    if (j == i)
+      continue;
+    Edge<T> edge(points[i], points[j], points.dims);
+    if (edge.len2 == 0)
+      continue;
+    if (!Test::prunes ||
+        regionIsEmpty(test, edge, points, i, -1, kept.data(),
+                      (int64_t)kept.size()))
+      kept.push_back(j);
+  }
+  return kept;
+}
+
+// Prunes every point's candidates in parallel (with OpenMP) and returns the
+// symmetric graph. Without candidates, every point is a candidate of every
+// other.
+template <typename T, typename Test>
+Adjacency prune(const Test &test, const Points<T> &points,
+                const Adjacency *candidates, bool relaxed)
+{
+  std::vector<int64_t> everyPoint;
+  if (!candidates)
+    for (int64_t i = 0; i < points.count; i++)
+      everyPoint.push_back(i);
+
+  std::vector<std::vector<int64_t>> kept(points.count);
+
+#pragma omp parallel for schedule(dynamic, 64)
+  for (int64_t i = 0; i < points.count; i++)
+  {
+    const int64_t *list = candidates ? candidates->begin(i) : everyPoint.data();
+    int64_t size = candidates ? candidates->size(i) : points.count;
+    kept[i] = relaxed ? pruneRelaxed(test, points, i, list, size)
+                      : pruneStrict(test, points, i, list, size);
+  }
+  return symmetrize(kept);
+}
+
+} // namespace nglpy
+
+#endif
