@@ -95,15 +95,18 @@ class EmptyRegionGraph(nglGraph):
         X = utils.as_points(X)
         rows = X.shape[0]
 
-        if self.max_neighbors <= 0:
-            self.max_neighbors = rows - 1
-
-        if self.max_neighbors >= rows:
+        # By default, and whenever max_neighbors reaches every other point,
+        # every pair is a candidate
+        max_neighbors = self.max_neighbors
+        if max_neighbors <= 0 or max_neighbors >= rows - 1:
+            max_neighbors = rows - 1
             # Let the C++ side worry about this, do not build the knn in
             # python for a fully connected graph
             edges = utils.as_edges([])
         else:
-            knn = sklearn.neighbors.NearestNeighbors(n_neighbors=self.max_neighbors)
+            # Each point comes back as its own nearest neighbor, so ask for
+            # one more to get max_neighbors others
+            knn = sklearn.neighbors.NearestNeighbors(n_neighbors=max_neighbors + 1)
             knn.fit(X)
             neighbors = knn.kneighbors(X, return_distance=False)
             sources = np.repeat(np.arange(rows), neighbors.shape[1])
@@ -115,7 +118,7 @@ class EmptyRegionGraph(nglGraph):
         else:
             graph = "beta skeleton"
 
-        self._build(X, graph, self.max_neighbors, self.beta, edges, False)
+        self._build(X, graph, max_neighbors, self.beta, edges, False)
 
     def neighbors(self, idx=None):
         """Returns the list of neighbors associated to a particular
