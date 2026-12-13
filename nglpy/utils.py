@@ -5,6 +5,7 @@ Utility library for NGLPy
 import warnings
 
 import numpy as np
+import sklearn.neighbors
 
 
 def consume_extra_args(fail_on_missing=False, **kwargs):
@@ -99,3 +100,30 @@ def unique_edges(edges):
     keys = lo * (int(hi.max()) + 1) + hi
     _, first = np.unique(keys, return_index=True)
     return as_edges(edges[np.sort(first)])
+
+
+def knn_edges(X, k):
+    """
+    Returns the k-nearest-neighbor edges that graph pruning starts from,
+    without self loops or repeated undirected edges.
+
+    Parameters
+    ----------
+    X : numpy.ndarray
+      An (N, D) array of points.
+    k : int
+      The number of neighbors to find for each point, not counting the point
+      itself.
+
+    Returns
+    -------
+    numpy.ndarray
+
+    """
+    # Each point comes back as its own nearest neighbor, so ask for one more
+    knn = sklearn.neighbors.NearestNeighbors(n_neighbors=k + 1)
+    knn.fit(X)
+    neighbors = knn.kneighbors(X, return_distance=False)
+    sources = np.repeat(np.arange(len(X)), neighbors.shape[1])
+    edges = np.column_stack((sources, neighbors.ravel()))
+    return unique_edges(edges[edges[:, 0] != edges[:, 1]])

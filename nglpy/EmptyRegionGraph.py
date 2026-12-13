@@ -5,9 +5,6 @@ Neighborhood Graph Library (NGL) originally developed by Carlos
 Correa.
 """
 
-import numpy as np
-import sklearn.neighbors
-
 from nglpy import utils
 
 from ._ngl import nglGraph
@@ -104,14 +101,7 @@ class EmptyRegionGraph(nglGraph):
             # python for a fully connected graph
             edges = utils.as_edges([])
         else:
-            # Each point comes back as its own nearest neighbor, so ask for
-            # one more to get max_neighbors others
-            knn = sklearn.neighbors.NearestNeighbors(n_neighbors=max_neighbors + 1)
-            knn.fit(X)
-            neighbors = knn.kneighbors(X, return_distance=False)
-            sources = np.repeat(np.arange(rows), neighbors.shape[1])
-            edges = np.column_stack((sources, neighbors.ravel()))
-            edges = utils.unique_edges(edges[edges[:, 0] != edges[:, 1]])
+            edges = utils.knn_edges(X, max_neighbors)
 
         if self.relaxed:
             graph = "relaxed beta skeleton"

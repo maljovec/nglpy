@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "GraphStructure.h"
+#include "pruning.hpp"
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -31,6 +32,32 @@ static nb::tuple to_tuple(const std::set<int> &items)
   for (int item : items)
     PyTuple_SET_ITEM(result.ptr(), i++, PyLong_FromLong(item));
   return result;
+}
+
+// Lists each undirected edge of a symmetric adjacency once with i < j; rows
+// are sorted, so the result is sorted lexicographically
+static EdgeResult to_edge_array(const nglpy::Adjacency &adjacency)
+{
+  int64_t numPoints = (int64_t)adjacency.offsets.size() - 1;
+  size_t count = 0;
+  for (int64_t i = 0; i < numPoints; i++)
+    for (int64_t m = 0; m < adjacency.size(i); m++)
+      if (i < adjacency.begin(i)[m])
+        count++;
+
+  int64_t *data = new int64_t[2 * count];
+  size_t k = 0;
+  for (int64_t i = 0; i < numPoints; i++)
+    for (int64_t m = 0; m < adjacency.size(i); m++)
+      if (i < adjacency.begin(i)[m])
+      {
+        data[k++] = i;
+        data[k++] = adjacency.begin(i)[m];
+      }
+
+  nb::capsule owner(data, [](void *p) noexcept
+                    { delete[] static_cast<int64_t *>(p); });
+  return EdgeResult(data, {count, 2}, owner);
 }
 
 NB_MODULE(_ngl, m)
@@ -111,4 +138,36 @@ NB_MODULE(_ngl, m)
            },
            "Return each undirected edge once as an (E, 2) int64 array with "
            "column 0 < column 1, sorted lexicographically.");
+
+  // The pruning core that will replace nglGraph; private until then, and
+  // tested against nglGraph's output
+  m.def("_prune",
+        [](PointArray X, EdgeArray edges, std::string graph, double beta)
+        {
+          int64_t rows = (int64_t)X.shape(0);
+          int64_t numEdges = (int64_t)edges.shape(0);
+          const int64_t *e = edges.data();
+          for (int64_t i = 0; i < 2 * numEdges; i++)
+            if (e[i] < 0 || e[i] >= rows)
+              throw nb::index_error("edge index out of range");
+          if (graph != "beta skeleton" && graph != "relaxed beta skeleton" &&
+              graph != "none")
+            throw nb::value_error(("unknown graph type: " + graph).c_str());
+
+          nglpy::Adjacency result;
+          {
+            nb::gil_scoped_release release;
+            nglpy::Points<double> points{X.data(), rows, (int64_t)X.shape(1)};
+            // As in NGL, an empty edge list makes every point a candidate
+            nglpy::Adjacency candidates = nglpy::from_edges(e, numEdges, rows);
+            const nglpy::Adjacency *c = numEdges > 0 ? &candidates : nullptr;
+            if (graph == "none")
+              result = nglpy::prune(nglpy::KeepAll<double>(), points, c, false);
+            else
+              result = nglpy::prune(nglpy::BetaSkeleton<double>(beta), points,
+                                    c, graph == "relaxed beta skeleton");
+          }
+          return to_edge_array(result);
+        },
+        "X"_a, "edges"_a, "graph"_a, "beta"_a);
 }
