@@ -2,7 +2,7 @@
 vendored NGL code built before it was removed
 
 core_gold.npz holds NGL's edges for a representative set of cases, generated
-from the last NGL build (nglpy 1.1.2 plus the pruning core, commit 4b33fb8).
+from the last build that still had NGL (commit b5a204c, nglpy#49).
 It also holds the kNN candidate edges each case was pruned from, so the check
 does not depend on how a scikit-learn version breaks distance ties.
 """
