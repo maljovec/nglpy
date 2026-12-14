@@ -6,5 +6,13 @@ Graphs
 ~~~~~~
 
 .. automodule:: nglpy.EmptyRegionGraph
-    :special-members:
     :members:
+    :inherited-members:
+    :undoc-members:
+    :special-members: __init__
+
+.. automodule:: nglpy.PrebuiltGraph
+    :members:
+    :inherited-members:
+    :undoc-members:
+    :special-members: __init__
