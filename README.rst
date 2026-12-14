@@ -53,7 +53,7 @@ nglpy
 
 .. introduction
 
-A Python wrapped version of the [Neighborhood Graph Library
+A Python wrapped version of the Neighborhood Graph Library
 (NGL_) developed by Carlos Correa and Peter Lindstrom.
 
 .. _NGL: http://www.ngraph.org/
@@ -76,6 +76,10 @@ Installation
 ::
 
     pip install nglpy
+
+Prebuilt wheels are published for CPython 3.11 and newer on Linux, macOS, and
+Windows. On other platforms pip builds from source, which needs a C++17
+compiler. Graph pruning runs in parallel when the compiler supports OpenMP.
 
 .. end-install
 
