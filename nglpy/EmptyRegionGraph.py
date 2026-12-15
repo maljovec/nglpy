@@ -111,9 +111,9 @@ class EmptyRegionGraph(nglGraph):
 
     def neighbors(self, idx=None):
         """Returns the list of neighbors associated to a particular
-            index in the dataset, if one is provided, otherwise a full
-            dictionary is provided relating each index to a set of
-            connected indices.
+        index in the dataset, if one is provided, otherwise a full
+        dictionary is provided relating each index to a set of
+        connected indices.
 
         Args:
             idx: (optional) a single index of the point in the input
