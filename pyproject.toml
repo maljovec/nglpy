@@ -37,6 +37,7 @@ dependencies = [
 [project.urls]
 Documentation = "https://nglpy.readthedocs.io/en/latest/"
 Source = "https://github.com/maljovec/nglpy"
+Changelog = "https://github.com/maljovec/nglpy/releases"
 
 [tool.bandit]
 skips = ["B101"]
