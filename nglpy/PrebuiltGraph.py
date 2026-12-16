@@ -17,9 +17,6 @@ from ._ngl import nglGraph
 class PrebuiltGraph(nglGraph):
     """A neighborhood graph that represents the connectivity of a given
     data matrix.
-
-    Attributes:
-        None
     """
 
     def __init__(self, edges: ArrayLike | None = None, **kwargs: object) -> None:
