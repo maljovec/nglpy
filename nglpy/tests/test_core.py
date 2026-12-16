@@ -3,6 +3,9 @@ vendored NGL code built before it was removed
 
 core_gold.npz holds NGL's edges for a representative set of cases, generated
 from the last build that still had NGL (commit b5a204c, nglpy#49).
+Twelve grid and duplicate cases with beta = 0.3 were updated in #53, which
+removed edges that NGL's rounding kept although a point lay exactly on the
+region's boundary.
 It also holds the kNN candidate edges each case was pruned from, so the check
 does not depend on how a scikit-learn version breaks distance ties.
 """

@@ -203,20 +203,27 @@ private:
   }
 };
 
+// How close to zero, relative to the edge's squared length, a margin must be
+// for its point to count as on the region's boundary. Margins are squared
+// lengths, so their rounding error grows with the edge; a fixed epsilon let
+// rounding decide boundary cases, such as the diagonals of a scaled or
+// rotated square
+template <typename T>
+constexpr T boundaryTolerance = (T)1e-9;
+
 // True when no candidate in blockers lies inside the region of the edge from
-// point i to point j. NGL compares against epsilon, not zero, so points on
-// the boundary block the edge on every platform.
+// point i to point j. Points on the boundary block the edge.
 template <typename T, typename Test>
 bool regionIsEmpty(const Test &test, const Edge<T> &edge,
                    const Points<T> &points, int64_t i, int64_t skip,
                    const int64_t *blockers, int64_t numBlockers)
 {
+  T tolerance = boundaryTolerance<T> * edge.len2;
   for (int64_t b = 0; b < numBlockers; b++)
   {
     if (b == skip || blockers[b] == i)
       continue;
-    if (test.margin(edge, points[blockers[b]]) <=
-        std::numeric_limits<T>::epsilon())
+    if (test.margin(edge, points[blockers[b]]) <= tolerance)
       return false;
   }
   return true;
