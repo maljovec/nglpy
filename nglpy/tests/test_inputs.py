@@ -29,13 +29,13 @@ class TestInputs(unittest.TestCase):
         self.assertEqual(unique.dtype, np.int64)
 
     def test_prebuilt_without_edges(self):
-        """A prebuilt graph with no edges prunes nothing from the complete
-        graph, as before
+        """A prebuilt graph with no edges has no edges, not the complete
+        graph
         """
         graph = nglpy.PrebuiltGraph(edges=[])
         graph.build(self.points[:4])
-        expected = {i: tuple(j for j in range(4) if j != i) for i in range(4)}
-        self.assertEqual(graph.full_graph(), expected)
+        self.assertEqual(len(graph.edges()), 0)
+        self.assertEqual(graph.full_graph(), {i: () for i in range(4)})
 
     def test_out_of_range_edge(self):
         """Edges that do not index into X are rejected"""

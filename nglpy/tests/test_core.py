@@ -125,6 +125,11 @@ def test_prebuilt_graph(gold, case):
     X, edges = prebuilt_input(*case)
     graph = nglpy.PrebuiltGraph(edges)
     graph.build(X)
+    if len(edges) == 0:
+        # Unlike NGL, which built the complete graph, an empty edge list now
+        # builds no edges (#55)
+        assert len(graph.edges()) == 0
+        return
     np.testing.assert_array_equal(graph.edges(), gold[f"{prebuilt_id(*case)}/edges"])
 
 
