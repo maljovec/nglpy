@@ -88,5 +88,3 @@ python-version = "3.11"
 
 [tool.ty.src]
 include = ["nglpy"]
-# The tests are not annotated yet
-exclude = ["nglpy/tests"]
