@@ -26,6 +26,22 @@ endif()
 option(NGLPY_USE_OPENMP "Parallelize graph pruning with OpenMP if found"
        ${NGLPY_USE_OPENMP_DEFAULT})
 if(NGLPY_USE_OPENMP)
+  # Apple clang ships no OpenMP runtime, so look for Homebrew's libomp unless
+  # OpenMP_ROOT already points somewhere; check the usual prefixes rather than
+  # running brew, which may be missing or slow
+  if(APPLE AND NOT DEFINED OpenMP_ROOT AND NOT DEFINED ENV{OpenMP_ROOT})
+    set(_nglpy_libomp_prefixes /opt/homebrew/opt/libomp /usr/local/opt/libomp)
+    if(DEFINED ENV{HOMEBREW_PREFIX})
+      list(PREPEND _nglpy_libomp_prefixes "$ENV{HOMEBREW_PREFIX}/opt/libomp")
+    endif()
+    foreach(_nglpy_libomp IN LISTS _nglpy_libomp_prefixes)
+      if(EXISTS "${_nglpy_libomp}/include/omp.h")
+        set(OpenMP_ROOT "${_nglpy_libomp}")
+        message(STATUS "Using Homebrew's libomp from ${OpenMP_ROOT}")
+        break()
+      endif()
+    endforeach()
+  endif()
   find_package(OpenMP COMPONENTS CXX)
   if(OpenMP_CXX_FOUND)
     target_link_libraries(_ngl PRIVATE OpenMP::OpenMP_CXX)
