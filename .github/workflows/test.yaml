@@ -36,9 +36,15 @@ jobs:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v10.4.2
       - run: uv tool install tox --with tox-uv
+      # Clang counts each source line once; GCC counts template and lambda
+      # copies that never run (such as relaxed pruning for prebuilt graphs)
+      - run: sudo apt-get install -y clang llvm
       # Runs the tests on an instrumented build and fails unless every C++
       # line runs
       - run: tox -e cpp-coverage
+        env:
+          CXX: clang++
+          GCOV: llvm-cov gcov
       - uses: actions/upload-artifact@v7
         with:
           name: cpp-coverage
