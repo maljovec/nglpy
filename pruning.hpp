@@ -54,30 +54,64 @@ struct Adjacency
   }
 };
 
-// Lists each undirected input edge under both endpoints, in input order
+// Points each thread claims at a time in parallel loops; rows take
+// uneven time, so small chunks balance the load
+constexpr int64_t pointsPerChunk = 64;
+
+// Lists each undirected input edge under both endpoints. Each row is sorted
+// and holds every neighbor once, without the point itself, however often and
+// in whichever orientation the input repeats an edge: a repeated candidate
+// would otherwise block its own edge from the region's boundary
 inline Adjacency from_edges(const int64_t *edges, int64_t numEdges,
                             int64_t numPoints)
 {
-  Adjacency result;
-  result.offsets.assign(numPoints + 1, 0);
+  std::vector<int64_t> offsets(numPoints + 1, 0);
   for (int64_t e = 0; e < numEdges; e++)
   {
-    result.offsets[edges[2 * e] + 1]++;
-    result.offsets[edges[(2 * e) + 1] + 1]++;
+    offsets[edges[2 * e] + 1]++;
+    offsets[edges[(2 * e) + 1] + 1]++;
   }
   for (int64_t i = 0; i < numPoints; i++)
   {
-    result.offsets[i + 1] += result.offsets[i];
+    offsets[i + 1] += offsets[i];
   }
 
-  result.indices.resize(result.offsets[numPoints]);
-  std::vector<int64_t> next(result.offsets.begin(), result.offsets.end() - 1);
+  std::vector<int64_t> indices(offsets[numPoints]);
+  std::vector<int64_t> next(offsets.begin(), offsets.end() - 1);
   for (int64_t e = 0; e < numEdges; e++)
   {
     const int64_t a = edges[2 * e];
     const int64_t b = edges[(2 * e) + 1];
-    result.indices[next[a]++] = b;
-    result.indices[next[b]++] = a;
+    indices[next[a]++] = b;
+    indices[next[b]++] = a;
+  }
+
+  // Sort and deduplicate each row in place, then pack the rows together
+  std::vector<int64_t> sizes(numPoints);
+#pragma omp parallel for schedule(dynamic, pointsPerChunk)
+  for (int64_t i = 0; i < numPoints; i++)
+  {
+    auto *first = indices.data() + offsets[i];
+    auto *last = indices.data() + offsets[i + 1];
+    std::sort(first, last);
+    last = std::unique(first, last);
+    last = std::remove(first, last, i);
+    sizes[i] = last - first;
+  }
+
+  Adjacency result;
+  result.offsets.assign(numPoints + 1, 0);
+  for (int64_t i = 0; i < numPoints; i++)
+  {
+    result.offsets[i + 1] = result.offsets[i] + sizes[i];
+  }
+  result.indices.resize(result.offsets[numPoints]);
+#pragma omp parallel for schedule(dynamic, pointsPerChunk)
+  for (int64_t i = 0; i < numPoints; i++)
+  {
+    std::copy(indices.begin() + offsets[i],
+              indices.begin() + offsets[i] + sizes[i],
+              result.indices.begin() + result.offsets[i]);
   }
   return result;
 }
@@ -237,10 +271,6 @@ private:
 // rotated square
 template <typename T>
 constexpr T boundaryTolerance = static_cast<T>(1e-9);
-
-// Points each thread claims at a time when pruning in parallel; rows take
-// uneven time, so small chunks balance the load
-constexpr int64_t pointsPerChunk = 64;
 
 // True when no candidate in blockers lies inside the region of the edge from
 // point i to point j. Points on the boundary block the edge.
