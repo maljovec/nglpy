@@ -44,8 +44,8 @@ class TestPrebuiltGraph(unittest.TestCase):
         for i in range(len(self.points)):
             expected = list(expected_graph[i])
             actual = sorted(graph_rep.neighbors(i))
-            msg = "\nNode {} Connectivity:".format(i)
-            msg += "\n\texpected: {}\n\tactual: {} ".format(expected, actual)
+            msg = f"\nNode {i} Connectivity:"
+            msg += f"\n\texpected: {expected}\n\tactual: {actual} "
             self.assertEqual(expected, actual, msg)
 
         self.assertEqual(graph_rep.neighbors(), expected_graph)
