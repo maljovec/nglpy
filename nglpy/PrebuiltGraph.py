@@ -27,7 +27,11 @@ class PrebuiltGraph(nglGraph):
         Parameters
         ----------
         edges : list[tuple(int,int)]
-            The predefined list of edges connecting a point set
+            The predefined list of edges connecting a point set. Self loops,
+            repeated edges, and edges between points at the same coordinates
+            are dropped: a zero-length edge breaks anything that divides by
+            edge length, such as the gradient estimates topopy builds on the
+            graph.
 
         kwargs
             Forward-compatible catch-all dictionary that will allow us to throw
