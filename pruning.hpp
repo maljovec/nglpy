@@ -238,6 +238,10 @@ private:
 template <typename T>
 constexpr T boundaryTolerance = static_cast<T>(1e-9);
 
+// Points each thread claims at a time when pruning in parallel; rows take
+// uneven time, so small chunks balance the load
+constexpr int64_t pointsPerChunk = 64;
+
 // True when no candidate in blockers lies inside the region of the edge from
 // point i to point j. Points on the boundary block the edge.
 template <typename T, typename Test>
@@ -346,7 +350,7 @@ Adjacency prune(const Test &test, const Points<T> &points,
 
   std::vector<std::vector<int64_t>> kept(points.count);
 
-#pragma omp parallel for schedule(dynamic, 64)
+#pragma omp parallel for schedule(dynamic, pointsPerChunk)
   for (int64_t i = 0; i < points.count; i++)
   {
     const int64_t *list = candidates ? candidates->begin(i) : everyPoint.data();
