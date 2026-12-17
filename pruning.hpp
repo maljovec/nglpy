@@ -58,35 +58,13 @@ struct Adjacency
 // uneven time, so small chunks balance the load
 constexpr int64_t pointsPerChunk = 64;
 
-// Lists each undirected input edge under both endpoints. Each row is sorted
-// and holds every neighbor once, without the point itself, however often and
-// in whichever orientation the input repeats an edge: a repeated candidate
-// would otherwise block its own edge from the region's boundary
-inline Adjacency from_edges(const int64_t *edges, int64_t numEdges,
-                            int64_t numPoints)
+// Sorts each row of a CSR layout in parallel, drops repeats and the row's own
+// point, and packs the rows together. Rows may be filled in any order, so the
+// parallel loops that fill them don't change the result.
+inline Adjacency pack_rows(const std::vector<int64_t> &offsets,
+                           std::vector<int64_t> &indices)
 {
-  std::vector<int64_t> offsets(numPoints + 1, 0);
-  for (int64_t e = 0; e < numEdges; e++)
-  {
-    offsets[edges[2 * e] + 1]++;
-    offsets[edges[(2 * e) + 1] + 1]++;
-  }
-  for (int64_t i = 0; i < numPoints; i++)
-  {
-    offsets[i + 1] += offsets[i];
-  }
-
-  std::vector<int64_t> indices(offsets[numPoints]);
-  std::vector<int64_t> next(offsets.begin(), offsets.end() - 1);
-  for (int64_t e = 0; e < numEdges; e++)
-  {
-    const int64_t a = edges[2 * e];
-    const int64_t b = edges[(2 * e) + 1];
-    indices[next[a]++] = b;
-    indices[next[b]++] = a;
-  }
-
-  // Sort and deduplicate each row in place, then pack the rows together
+  const auto numPoints = static_cast<int64_t>(offsets.size()) - 1;
   std::vector<int64_t> sizes(numPoints);
 #pragma omp parallel for schedule(dynamic, pointsPerChunk)
   for (int64_t i = 0; i < numPoints; i++)
@@ -116,35 +94,93 @@ inline Adjacency from_edges(const int64_t *edges, int64_t numEdges,
   return result;
 }
 
+// Turns row lengths into row starts
+inline void prefix_sum(std::vector<int64_t> &offsets)
+{
+  for (size_t i = 1; i < offsets.size(); i++)
+  {
+    offsets[i] += offsets[i - 1];
+  }
+}
+
+// Lists each undirected input edge under both endpoints. Each row is sorted
+// and holds every neighbor once, without the point itself, however often and
+// in whichever orientation the input repeats an edge: a repeated candidate
+// would otherwise block its own edge from the region's boundary
+inline Adjacency from_edges(const int64_t *edges, int64_t numEdges,
+                            int64_t numPoints)
+{
+  std::vector<int64_t> offsets(numPoints + 1, 0);
+#pragma omp parallel for
+  for (int64_t e = 0; e < numEdges; e++)
+  {
+#pragma omp atomic
+    offsets[edges[2 * e] + 1]++;
+#pragma omp atomic
+    offsets[edges[(2 * e) + 1] + 1]++;
+  }
+  prefix_sum(offsets);
+
+  std::vector<int64_t> indices(offsets[numPoints]);
+  std::vector<int64_t> next(offsets.begin(), offsets.end() - 1);
+#pragma omp parallel for
+  for (int64_t e = 0; e < numEdges; e++)
+  {
+    const int64_t a = edges[2 * e];
+    const int64_t b = edges[(2 * e) + 1];
+    int64_t slotA = 0;
+    int64_t slotB = 0;
+#pragma omp atomic capture
+    slotA = next[a]++;
+#pragma omp atomic capture
+    slotB = next[b]++;
+    indices[slotA] = b;
+    indices[slotB] = a;
+  }
+  return pack_rows(offsets, indices);
+}
+
 // Merges directed neighbor lists into a symmetric adjacency whose rows are
 // sorted and free of repeats
 inline Adjacency symmetrize(const std::vector<std::vector<int64_t>> &directed)
 {
   const auto numPoints = static_cast<int64_t>(directed.size());
-  std::vector<std::vector<int64_t>> rows(directed);
+
+  // Each row holds the point's own list followed by every point listing it
+  std::vector<int64_t> offsets(numPoints + 1, 0);
+#pragma omp parallel for schedule(dynamic, pointsPerChunk)
   for (int64_t i = 0; i < numPoints; i++)
   {
+#pragma omp atomic
+    offsets[i + 1] += static_cast<int64_t>(directed[i].size());
     for (const int64_t j : directed[i])
     {
-      rows[j].push_back(i);
+#pragma omp atomic
+      offsets[j + 1]++;
     }
   }
+  prefix_sum(offsets);
 
-  Adjacency result;
-  result.offsets.assign(numPoints + 1, 0);
+  std::vector<int64_t> indices(offsets[numPoints]);
+  std::vector<int64_t> next(numPoints);
   for (int64_t i = 0; i < numPoints; i++)
   {
-    std::sort(rows[i].begin(), rows[i].end());
-    rows[i].erase(std::unique(rows[i].begin(), rows[i].end()), rows[i].end());
-    result.offsets[i + 1] =
-        result.offsets[i] + static_cast<int64_t>(rows[i].size());
+    next[i] = offsets[i] + static_cast<int64_t>(directed[i].size());
   }
-  result.indices.reserve(result.offsets[numPoints]);
-  for (const auto &row : rows)
+#pragma omp parallel for schedule(dynamic, pointsPerChunk)
+  for (int64_t i = 0; i < numPoints; i++)
   {
-    result.indices.insert(result.indices.end(), row.begin(), row.end());
+    std::copy(directed[i].begin(), directed[i].end(),
+              indices.begin() + offsets[i]);
+    for (const int64_t j : directed[i])
+    {
+      int64_t slot = 0;
+#pragma omp atomic capture
+      slot = next[j]++;
+      indices[slot] = i;
+    }
   }
-  return result;
+  return pack_rows(offsets, indices);
 }
 
 template <typename T>
