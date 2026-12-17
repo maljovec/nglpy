@@ -76,4 +76,4 @@ class PrebuiltGraph(nglGraph):
         if idx is None:
             return dict(self.full_graph())
         else:
-            return list(super(PrebuiltGraph, self).get_neighbors(int(idx)))
+            return list(super().get_neighbors(int(idx)))
