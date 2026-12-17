@@ -1,34 +1,25 @@
 """This module will test the functionality of nglpy.utils"""
 
-import unittest
-import warnings
+import pytest
 
-import nglpy
+from nglpy import utils
 
-
-class TestUtils(unittest.TestCase):
-    """Class for testing the utils"""
-
-    def test_consume_extra_args_with_exception(self):
-        """Tests the consume_extra_args function raises an exception."""
-        unused = {"extra": "word"}
-        msg = "Warning: the current version of nglpy does not accept"
-        with self.assertRaises(NotImplementedError) as context:
-            nglpy.utils.consume_extra_args(fail_on_missing=True, **unused)
-            self.assertTrue(msg in context.exception)
-
-    def test_consume_extra_args(self):
-        """Tests the consume_extra_args function raises a warning."""
-        unused = {"extra": "word"}
-        msg = "Warning: the current version of nglpy does not accept"
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
-            nglpy.utils.consume_extra_args(fail_on_missing=False, **unused)
-
-            self.assertEqual(len(w), 1)
-            self.assertTrue(issubclass(w[-1].category, UserWarning))
-            self.assertTrue(msg in str(w[-1].message))
+MESSAGE = "Warning: the current version of nglpy does not accept"
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_consume_extra_args_with_exception():
+    """Tests the consume_extra_args function raises an exception."""
+    with pytest.raises(NotImplementedError) as excinfo:
+        utils.consume_extra_args(fail_on_missing=True, extra="word")
+
+    assert MESSAGE in str(excinfo.value)
+
+
+def test_consume_extra_args():
+    """Tests the consume_extra_args function raises a warning."""
+    with pytest.warns(UserWarning) as record:
+        utils.consume_extra_args(fail_on_missing=False, extra="word")
+
+    assert len(record) == 1
+    assert issubclass(record[0].category, UserWarning)
+    assert MESSAGE in str(record[0].message)
