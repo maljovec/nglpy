@@ -105,7 +105,9 @@ def unique_edges(edges: NDArray[np.int64]) -> NDArray[np.int64]:
     return as_edges(edges[np.sort(first)])
 
 
-def knn_edges(X: NDArray[np.floating], k: int) -> NDArray[np.int64]:
+def knn_edges(
+    X: NDArray[np.floating], k: int, n_jobs: int | None = -1
+) -> NDArray[np.int64]:
     """
     Returns the k-nearest-neighbor edges that graph pruning starts from,
     without self loops or repeated undirected edges.
@@ -117,23 +119,28 @@ def knn_edges(X: NDArray[np.floating], k: int) -> NDArray[np.int64]:
     k : int
       The number of neighbors to find for each point, not counting the point
       itself.
+    n_jobs : int or None
+      The number of parallel jobs for scikit-learn's search; -1, the default,
+      uses every core.
 
     Returns
     -------
     numpy.ndarray
 
     """
-    edges = _knn_pairs(X, k)
+    edges = _knn_pairs(X, k, n_jobs=n_jobs)
     return unique_edges(edges[edges[:, 0] != edges[:, 1]])
 
 
-def _knn_pairs(X: NDArray[np.floating], k: int) -> NDArray[np.int64]:
+def _knn_pairs(
+    X: NDArray[np.floating], k: int, n_jobs: int | None = -1
+) -> NDArray[np.int64]:
     """
     Returns each point paired with each of its k nearest neighbors and with
     itself, repeats included; the C++ build drops self loops and repeats.
     """
     # Each point comes back as its own nearest neighbor, so ask for one more
-    knn = sklearn.neighbors.NearestNeighbors(n_neighbors=k + 1)
+    knn = sklearn.neighbors.NearestNeighbors(n_neighbors=k + 1, n_jobs=n_jobs)
     knn.fit(X)
     neighbors = knn.kneighbors(X, return_distance=False)
     sources = np.repeat(np.arange(len(X)), neighbors.shape[1])
