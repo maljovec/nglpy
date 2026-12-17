@@ -123,10 +123,18 @@ def knn_edges(X: NDArray[np.floating], k: int) -> NDArray[np.int64]:
     numpy.ndarray
 
     """
+    edges = _knn_pairs(X, k)
+    return unique_edges(edges[edges[:, 0] != edges[:, 1]])
+
+
+def _knn_pairs(X: NDArray[np.floating], k: int) -> NDArray[np.int64]:
+    """
+    Returns each point paired with each of its k nearest neighbors and with
+    itself, repeats included; the C++ build drops self loops and repeats.
+    """
     # Each point comes back as its own nearest neighbor, so ask for one more
     knn = sklearn.neighbors.NearestNeighbors(n_neighbors=k + 1)
     knn.fit(X)
     neighbors = knn.kneighbors(X, return_distance=False)
     sources = np.repeat(np.arange(len(X)), neighbors.shape[1])
-    edges = np.column_stack((sources, neighbors.ravel()))
-    return unique_edges(edges[edges[:, 0] != edges[:, 1]])
+    return as_edges(np.column_stack((sources, neighbors.ravel())))

@@ -109,7 +109,7 @@ class EmptyRegionGraph(nglGraph):
             # python for a fully connected graph
             edges = utils.as_edges([])
         else:
-            edges = utils.knn_edges(X, max_neighbors)
+            edges = utils._knn_pairs(X, max_neighbors)
 
         if self.relaxed:
             graph = "relaxed beta skeleton"

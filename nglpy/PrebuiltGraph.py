@@ -46,7 +46,7 @@ class PrebuiltGraph(nglGraph):
 
     def build(self, X: ArrayLike) -> None:
         X = utils.as_points(X)
-        edges = utils.unique_edges(utils.as_edges(self._input_edges))
+        edges = utils.as_edges(self._input_edges)
         self._build(X, "none", 0, edges)
 
     @overload
