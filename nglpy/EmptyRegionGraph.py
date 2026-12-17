@@ -26,6 +26,7 @@ class EmptyRegionGraph(nglGraph):
         relaxed: bool = False,
         beta: float = 1,
         p: float = 2.0,
+        n_jobs: int | None = -1,
         **kwargs: object,
     ) -> None:
         """
@@ -78,6 +79,11 @@ class EmptyRegionGraph(nglGraph):
 
             For an interactive example of how these values interact, see:
             http://www.cs.utah.edu/~maljovec/bpSkeleton.html
+        n_jobs : int or None
+            The number of parallel jobs scikit-learn uses for the k-nearest
+            neighbor search when max_neighbors limits the candidates. The
+            default of -1 uses every core; pass 1 (or another small number)
+            when you already run several graph builds in parallel.
 
         kwargs
             Forward-compatible catch-all dictionary that will allow us to throw
@@ -96,6 +102,7 @@ class EmptyRegionGraph(nglGraph):
         self.relaxed = relaxed
         self.beta = beta
         self.p = p
+        self.n_jobs = n_jobs
 
     def build(self, X: ArrayLike) -> None:
         X = utils.as_points(X)
@@ -109,7 +116,7 @@ class EmptyRegionGraph(nglGraph):
             # python for a fully connected graph
             edges = utils.as_edges([])
         else:
-            edges = utils._knn_pairs(X, max_neighbors)
+            edges = utils._knn_pairs(X, max_neighbors, n_jobs=self.n_jobs)
 
         if self.relaxed:
             graph = "relaxed beta skeleton"
