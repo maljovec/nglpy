@@ -53,7 +53,6 @@ class TestBSkeleton(unittest.TestCase):
         self.beta = 1
         self.relaxed = False
         self.p = 2.0
-        self.discrete_steps = -1
         self.edges = [0, 1, 0, 2, 0, 3, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]
 
     def test_neighbors(self):
@@ -68,7 +67,6 @@ class TestBSkeleton(unittest.TestCase):
             beta=self.beta,
             relaxed=self.relaxed,
             p=self.p,
-            discrete_steps=self.discrete_steps,
         )
         graph_rep.build(self.points)
         expected_graph = {0: (1,), 1: (0, 2, 4), 2: (1, 3), 3: (2,), 4: (1,)}
@@ -127,7 +125,6 @@ class TestBSkeleton(unittest.TestCase):
             beta=self.beta,
             relaxed=True,
             p=self.p,
-            discrete_steps=self.discrete_steps,
         )
         graph_rep.build(self.points)
         expected_graph = {
@@ -157,7 +154,6 @@ class TestBSkeleton(unittest.TestCase):
             beta=self.beta,
             relaxed=True,
             p=self.p,
-            discrete_steps=self.discrete_steps,
         )
         graph_rep.build([])
         expected_graph = {}

@@ -40,9 +40,7 @@ class PrebuiltGraph(nglGraph):
         """
 
         super().__init__()
-        # kwargs binds to fail_on_missing, so unknown arguments are silently
-        # dropped instead of warned about; left as is to keep behavior unchanged
-        utils.consume_extra_args(kwargs)  # ty: ignore[invalid-argument-type]
+        utils.consume_extra_args(False, **kwargs)
         # Not self.edges, which would shadow the edges() method
         self._input_edges = edges
 
