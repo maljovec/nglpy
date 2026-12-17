@@ -34,7 +34,7 @@ struct Points
   int64_t count;
   int64_t dims;
 
-  const T *operator[](int64_t i) const { return data + i * dims; }
+  const T *operator[](int64_t i) const { return data + (i * dims); }
 };
 
 // Compressed sparse rows: the neighbors of point i are
@@ -44,8 +44,14 @@ struct Adjacency
   std::vector<int64_t> offsets;
   std::vector<int64_t> indices;
 
-  int64_t size(int64_t i) const { return offsets[i + 1] - offsets[i]; }
-  const int64_t *begin(int64_t i) const { return indices.data() + offsets[i]; }
+  [[nodiscard]] int64_t size(int64_t i) const
+  {
+    return offsets[i + 1] - offsets[i];
+  }
+  [[nodiscard]] const int64_t *begin(int64_t i) const
+  {
+    return indices.data() + offsets[i];
+  }
 };
 
 // Lists each undirected input edge under both endpoints, in input order
@@ -57,17 +63,19 @@ inline Adjacency from_edges(const int64_t *edges, int64_t numEdges,
   for (int64_t e = 0; e < numEdges; e++)
   {
     result.offsets[edges[2 * e] + 1]++;
-    result.offsets[edges[2 * e + 1] + 1]++;
+    result.offsets[edges[(2 * e) + 1] + 1]++;
   }
   for (int64_t i = 0; i < numPoints; i++)
+  {
     result.offsets[i + 1] += result.offsets[i];
+  }
 
   result.indices.resize(result.offsets[numPoints]);
   std::vector<int64_t> next(result.offsets.begin(), result.offsets.end() - 1);
   for (int64_t e = 0; e < numEdges; e++)
   {
-    int64_t a = edges[2 * e];
-    int64_t b = edges[2 * e + 1];
+    const int64_t a = edges[2 * e];
+    const int64_t b = edges[(2 * e) + 1];
     result.indices[next[a]++] = b;
     result.indices[next[b]++] = a;
   }
@@ -78,11 +86,15 @@ inline Adjacency from_edges(const int64_t *edges, int64_t numEdges,
 // sorted and free of repeats
 inline Adjacency symmetrize(const std::vector<std::vector<int64_t>> &directed)
 {
-  int64_t numPoints = (int64_t)directed.size();
+  const auto numPoints = static_cast<int64_t>(directed.size());
   std::vector<std::vector<int64_t>> rows(directed);
   for (int64_t i = 0; i < numPoints; i++)
-    for (int64_t j : directed[i])
+  {
+    for (const int64_t j : directed[i])
+    {
       rows[j].push_back(i);
+    }
+  }
 
   Adjacency result;
   result.offsets.assign(numPoints + 1, 0);
@@ -90,11 +102,14 @@ inline Adjacency symmetrize(const std::vector<std::vector<int64_t>> &directed)
   {
     std::sort(rows[i].begin(), rows[i].end());
     rows[i].erase(std::unique(rows[i].begin(), rows[i].end()), rows[i].end());
-    result.offsets[i + 1] = result.offsets[i] + (int64_t)rows[i].size();
+    result.offsets[i + 1] =
+        result.offsets[i] + static_cast<int64_t>(rows[i].size());
   }
   result.indices.reserve(result.offsets[numPoints]);
   for (const auto &row : rows)
+  {
     result.indices.insert(result.indices.end(), row.begin(), row.end());
+  }
   return result;
 }
 
@@ -103,7 +118,9 @@ T distance2(const T *a, const T *b, int64_t dims)
 {
   T sum = 0;
   for (int64_t d = 0; d < dims; d++)
+  {
     sum += (a[d] - b[d]) * (a[d] - b[d]);
+  }
   return sum;
 }
 
@@ -123,7 +140,10 @@ struct Edge
   }
 
   // The point a fraction t of the way from p to q, in dimension d
-  T along(T t, int64_t d) const { return (1 - t) * p[d] + t * q[d]; }
+  [[nodiscard]] T along(T t, int64_t d) const
+  {
+    return ((1 - t) * p[d]) + (t * q[d]);
+  }
 };
 
 // Keeps every candidate edge, for graphs given up front
@@ -131,7 +151,7 @@ template <typename T>
 struct KeepAll
 {
   static constexpr bool prunes = false;
-  T margin(const Edge<T> &, const T *) const { return 1; }
+  T margin(const Edge<T> & /*edge*/, const T * /*r*/) const { return 1; }
 };
 
 // The lune-based beta-skeleton: beta = 1 is the Gabriel graph and beta = 2
@@ -143,12 +163,16 @@ struct BetaSkeleton
   T beta;
 
   // NGL stored beta as a float, and the graphs depend on that rounding
-  explicit BetaSkeleton(T beta) : beta((T)(float)beta) {}
+  explicit BetaSkeleton(T beta) : beta(static_cast<T>(static_cast<float>(beta)))
+  {
+  }
 
   T margin(const Edge<T> &e, const T *r) const
   {
     if (beta < 1.0)
+    {
       return circleMargin(e, r);
+    }
     return luneMargin(e, r);
   }
 
@@ -171,17 +195,18 @@ private:
 
     // Split r's offset from p into a part along the edge and a part away
     // from it
+    constexpr T half = 0.5;
     T toProjection2 = 0;
     T alongFromMid2 = 0;
     for (int64_t d = 0; d < e.dims; d++)
     {
       T projection = e.along(t, d);
-      T midpoint = e.along(0.5, d);
+      T midpoint = e.along(half, d);
       toProjection2 += (r[d] - projection) * (r[d] - projection);
       alongFromMid2 += (projection - midpoint) * (projection - midpoint);
     }
     T away = std::sqrt(toProjection2) + delta;
-    T distance2ToCenter = alongFromMid2 + away * away;
+    T distance2ToCenter = alongFromMid2 + (away * away);
     return distance2ToCenter - r2;
   }
 
@@ -190,12 +215,14 @@ private:
   T luneMargin(const Edge<T> &e, const T *r) const
   {
     T r2 = e.radius2 * beta * beta;
+    // The two circles are centered beta / 2 of the way in from each end
+    const T inset = beta / 2;
     T d1 = 0;
     T d2 = 0;
     for (int64_t d = 0; d < e.dims; d++)
     {
-      T c1 = e.along(beta / 2.0, d);
-      T c2 = e.along(1.0 - beta / 2.0, d);
+      T c1 = e.along(inset, d);
+      T c2 = e.along(1 - inset, d);
       d1 += (r[d] - c1) * (r[d] - c1);
       d2 += (r[d] - c2) * (r[d] - c2);
     }
@@ -209,7 +236,11 @@ private:
 // rounding decide boundary cases, such as the diagonals of a scaled or
 // rotated square
 template <typename T>
-constexpr T boundaryTolerance = (T)1e-9;
+constexpr T boundaryTolerance = static_cast<T>(1e-9);
+
+// Points each thread claims at a time when pruning in parallel; rows take
+// uneven time, so small chunks balance the load
+constexpr int64_t pointsPerChunk = 64;
 
 // True when no candidate in blockers lies inside the region of the edge from
 // point i to point j. Points on the boundary block the edge.
@@ -222,9 +253,13 @@ bool regionIsEmpty(const Test &test, const Edge<T> &edge,
   for (int64_t b = 0; b < numBlockers; b++)
   {
     if (b == skip || blockers[b] == i)
+    {
       continue;
+    }
     if (test.margin(edge, points[blockers[b]]) <= tolerance)
+    {
       return false;
+    }
   }
   return true;
 }
@@ -239,15 +274,21 @@ std::vector<int64_t> pruneStrict(const Test &test, const Points<T> &points,
   std::vector<int64_t> kept;
   for (int64_t k = 0; k < numCandidates; k++)
   {
-    int64_t j = candidates[k];
+    const int64_t j = candidates[k];
     if (j == i)
+    {
       continue;
-    Edge<T> edge(points[i], points[j], points.dims);
+    }
+    const Edge<T> edge(points[i], points[j], points.dims);
     if (edge.len2 == 0)
+    {
       continue;
+    }
     if (!Test::prunes ||
         regionIsEmpty(test, edge, points, i, k, candidates, numCandidates))
+    {
       kept.push_back(j);
+    }
   }
   return kept;
 }
@@ -261,22 +302,32 @@ std::vector<int64_t> pruneRelaxed(const Test &test, const Points<T> &points,
 {
   std::vector<std::pair<T, int64_t>> nearest(numCandidates);
   for (int64_t k = 0; k < numCandidates; k++)
-    nearest[k] = {distance2(points[i], points[candidates[k]], points.dims),
-                  candidates[k]};
+  {
+    nearest[k] = {
+        distance2(points[i], points[candidates[k]], points.dims),
+        candidates[k],
+    };
+  }
   std::sort(nearest.begin(), nearest.end());
 
   std::vector<int64_t> kept;
   for (const auto &candidate : nearest)
   {
-    int64_t j = candidate.second;
+    const int64_t j = candidate.second;
     if (j == i)
+    {
       continue;
-    Edge<T> edge(points[i], points[j], points.dims);
+    }
+    const Edge<T> edge(points[i], points[j], points.dims);
     if (edge.len2 == 0)
+    {
       continue;
+    }
     if (!Test::prunes || regionIsEmpty(test, edge, points, i, -1, kept.data(),
-                                       (int64_t)kept.size()))
+                                       static_cast<int64_t>(kept.size())))
+    {
       kept.push_back(j);
+    }
   }
   return kept;
 }
@@ -290,16 +341,20 @@ Adjacency prune(const Test &test, const Points<T> &points,
 {
   std::vector<int64_t> everyPoint;
   if (!candidates)
+  {
     for (int64_t i = 0; i < points.count; i++)
+    {
       everyPoint.push_back(i);
+    }
+  }
 
   std::vector<std::vector<int64_t>> kept(points.count);
 
-#pragma omp parallel for schedule(dynamic, 64)
+#pragma omp parallel for schedule(dynamic, pointsPerChunk)
   for (int64_t i = 0; i < points.count; i++)
   {
     const int64_t *list = candidates ? candidates->begin(i) : everyPoint.data();
-    int64_t size = candidates ? candidates->size(i) : points.count;
+    const int64_t size = candidates ? candidates->size(i) : points.count;
     kept[i] = relaxed ? pruneRelaxed(test, points, i, list, size)
                       : pruneStrict(test, points, i, list, size);
   }

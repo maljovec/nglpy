@@ -24,6 +24,18 @@ jobs:
       - run: uv tool install tox --with tox-uv
       # Builds the extension and fails if nglpy/_ngl.pyi no longer matches it
       - run: tox -e stubs
+  tidy:
+    name: clang-tidy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv tool install tox --with tox-uv
+      # Fails on any finding from the checks in .clang-tidy
+      - run: tox -e tidy
   docs:
     name: Docs
     runs-on: ubuntu-latest
