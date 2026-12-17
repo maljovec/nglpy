@@ -145,4 +145,4 @@ class EmptyRegionGraph(nglGraph):
         if idx is None:
             return dict(self.full_graph())
         else:
-            return list(super(EmptyRegionGraph, self).get_neighbors(int(idx)))
+            return list(super().get_neighbors(int(idx)))
