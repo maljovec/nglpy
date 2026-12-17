@@ -107,7 +107,7 @@ nb::tuple to_tuple(const int64_t *items, int64_t count)
   auto result = nb::steal<nb::tuple>(PyTuple_New(count));
   for (int64_t i = 0; i < count; i++)
   {
-    PyTuple_SET_ITEM(result.ptr(), i, PyLong_FromLongLong(items[i]));
+    NB_TUPLE_SET_ITEM(result.ptr(), i, PyLong_FromLongLong(items[i]));
   }
   return result;
 }
