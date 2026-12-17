@@ -185,6 +185,7 @@ template <typename T>
 struct KeepAll
 {
   static constexpr bool prunes = false;
+  static constexpr bool openRegion = false;
   T margin(const Edge<T> & /*edge*/, const T * /*r*/) const { return 1; }
 };
 
@@ -195,9 +196,13 @@ struct BetaSkeleton
 {
   static constexpr bool prunes = true;
   T beta;
+  // Whether points exactly on the region's boundary leave the edge in place
+  // (open, as in Correa & Lindstrom 2011) or block it (closed, the default)
+  bool openRegion;
 
   // NGL stored beta as a float, and the graphs depend on that rounding
-  explicit BetaSkeleton(T beta) : beta(static_cast<T>(static_cast<float>(beta)))
+  explicit BetaSkeleton(T beta, bool openRegion = false)
+      : beta(static_cast<T>(static_cast<float>(beta))), openRegion(openRegion)
   {
   }
 
@@ -273,7 +278,8 @@ template <typename T>
 constexpr T boundaryTolerance = static_cast<T>(1e-9);
 
 // True when no candidate in blockers lies inside the region of the edge from
-// point i to point j. Points on the boundary block the edge.
+// point i to point j. Points on the boundary block the edge unless the region
+// is open.
 template <typename T, typename Test>
 bool regionIsEmpty(const Test &test, const Edge<T> &edge,
                    const Points<T> &points, int64_t i, int64_t skip,
@@ -286,7 +292,8 @@ bool regionIsEmpty(const Test &test, const Edge<T> &edge,
     {
       continue;
     }
-    if (test.margin(edge, points[blockers[b]]) <= tolerance)
+    const T margin = test.margin(edge, points[blockers[b]]);
+    if (test.openRegion ? margin < -tolerance : margin <= tolerance)
     {
       return false;
     }

@@ -24,6 +24,7 @@ class EmptyRegionGraph(nglGraph):
         *,
         max_neighbors: int = -1,
         relaxed: bool = False,
+        open_regions: bool = False,
         beta: float = 1,
         p: float = 2.0,
         n_jobs: int | None = -1,
@@ -56,6 +57,12 @@ class EmptyRegionGraph(nglGraph):
             satisifies the empty region criteria from the perspective of one
             endpoint, whereas a strict edge satisfies this criteria from the
             perspective of both endpoints.
+        open_regions : bool
+            Whether a point exactly on the boundary of an edge's empty region
+            leaves the edge in place. By default (False) the region is closed
+            and such a point blocks the edge, so a square keeps neither of its
+            diagonals and edges never cross. True makes the region open, as in
+            Correa and Lindstrom (2011), so a square keeps both diagonals.
         beta : float
             A positive value working in conjunction with the p value to specify
             the size and shape of the empty region required around a valid
@@ -100,6 +107,7 @@ class EmptyRegionGraph(nglGraph):
 
         self.max_neighbors = max_neighbors
         self.relaxed = relaxed
+        self.open_regions = open_regions
         self.beta = beta
         self.p = p
         self.n_jobs = n_jobs
@@ -123,7 +131,7 @@ class EmptyRegionGraph(nglGraph):
         else:
             graph = "beta skeleton"
 
-        self._build(X, graph, self.beta, edges)
+        self._build(X, graph, self.beta, edges, open_regions=self.open_regions)
 
     @overload
     def neighbors(self, idx: None = None) -> dict[int, tuple[int, ...]]: ...
