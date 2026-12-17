@@ -274,9 +274,8 @@ std::vector<int64_t> pruneRelaxed(const Test &test, const Points<T> &points,
     Edge<T> edge(points[i], points[j], points.dims);
     if (edge.len2 == 0)
       continue;
-    if (!Test::prunes ||
-        regionIsEmpty(test, edge, points, i, -1, kept.data(),
-                      (int64_t)kept.size()))
+    if (!Test::prunes || regionIsEmpty(test, edge, points, i, -1, kept.data(),
+                                       (int64_t)kept.size()))
       kept.push_back(j);
   }
   return kept;

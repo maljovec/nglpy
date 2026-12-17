@@ -1,0 +1,4 @@
+# C++ style for nglpy, checked by the clang-format pre-commit hook
+BasedOnStyle: LLVM
+BreakBeforeBraces: Allman
+BreakTemplateDeclarations: Yes

@@ -63,3 +63,8 @@ repos:
       - id: python-check-mock-methods # Prevent common mistakes of assert mck.not_called(), assert mck.called_once_with(...) and mck.assert_called.
       - id: python-use-type-annotations # Enforce that python3.6+ type annotations are used instead of type comments
       - id: text-unicode-replacement-char # Forbid files which have a UTF-8 Unicode replacement character
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v23.1.8
+    hooks:
+      - id: clang-format
+        types_or: [c++]
