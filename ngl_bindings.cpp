@@ -124,76 +124,79 @@ NB_MODULE(_ngl, m)
       .def(nb::init<>())
       // nanobind forbids calling __init__ twice, but a Python graph object
       // can be built on more than one dataset, so rebuild in place instead
-      .def("_build",
-           [](Graph &self, PointArray X, std::string graph, double beta,
-              EdgeArray edges)
-           {
-             int64_t rows = (int64_t)X.shape(0);
-             int64_t cols = (int64_t)X.shape(1);
-             int64_t numEdges = (int64_t)edges.shape(0);
-             const int64_t *e = edges.data();
+      .def(
+          "_build",
+          [](Graph &self, PointArray X, std::string graph, double beta,
+             EdgeArray edges)
+          {
+            int64_t rows = (int64_t)X.shape(0);
+            int64_t cols = (int64_t)X.shape(1);
+            int64_t numEdges = (int64_t)edges.shape(0);
+            const int64_t *e = edges.data();
 
-             for (int64_t i = 0; i < 2 * numEdges; i++)
-               if (e[i] < 0 || e[i] >= rows)
-                 throw nb::index_error("edge index out of range");
-             if (graph != "beta skeleton" && graph != "relaxed beta skeleton" &&
-                 graph != "none")
-               throw nb::value_error(("unknown graph type: " + graph).c_str());
+            for (int64_t i = 0; i < 2 * numEdges; i++)
+              if (e[i] < 0 || e[i] >= rows)
+                throw nb::index_error("edge index out of range");
+            if (graph != "beta skeleton" && graph != "relaxed beta skeleton" &&
+                graph != "none")
+              throw nb::value_error(("unknown graph type: " + graph).c_str());
 
-             // Build into a local so no Python-visible state changes while
-             // the GIL is released; the inputs stay alive via X and edges
-             Graph result;
-             {
-               nb::gil_scoped_release release;
-               result.points.assign(X.data(), X.data() + rows * cols);
-               result.count = rows;
-               result.dims = cols;
-               nglpy::Points<double> points{result.points.data(), rows, cols};
-               result.adjacency = build(graph, beta, points, e, numEdges);
-             }
-             self = std::move(result);
-           },
-           "X"_a, "graph"_a, "beta"_a, "edges"_a)
+            // Build into a local so no Python-visible state changes while
+            // the GIL is released; the inputs stay alive via X and edges
+            Graph result;
+            {
+              nb::gil_scoped_release release;
+              result.points.assign(X.data(), X.data() + rows * cols);
+              result.count = rows;
+              result.dims = cols;
+              nglpy::Points<double> points{result.points.data(), rows, cols};
+              result.adjacency = build(graph, beta, points, e, numEdges);
+            }
+            self = std::move(result);
+          },
+          "X"_a, "graph"_a, "beta"_a, "edges"_a)
       .def("dimension", [](const Graph &self) { return self.dims; })
       .def("size", [](const Graph &self) { return self.count; })
       .def("max", &Graph::max, "dim"_a)
       .def("min", &Graph::min, "dim"_a)
-      .def("range",
-           [](const Graph &self, int64_t dim)
-           { return self.max(dim) - self.min(dim); },
-           "dim"_a)
+      .def(
+          "range", [](const Graph &self, int64_t dim)
+          { return self.max(dim) - self.min(dim); }, "dim"_a)
       // GraphStructure stored points by dimension, so get_x(i, j) has always
       // read dimension i of point j
-      .def("get_x",
-           [](const Graph &self, int64_t i, int64_t j)
-           {
-             self.checkDim(i);
-             self.checkPoint(j);
-             return self.row(j)[i];
-           },
-           "i"_a, "j"_a)
+      .def(
+          "get_x",
+          [](const Graph &self, int64_t i, int64_t j)
+          {
+            self.checkDim(i);
+            self.checkPoint(j);
+            return self.row(j)[i];
+          },
+          "i"_a, "j"_a)
       // GraphStructure answered any index, with no neighbors for those
       // outside the graph
-      .def("get_neighbors",
-           [](const Graph &self, int64_t index)
-           {
-             if (index < 0 || index >= self.count)
-               return nb::tuple();
-             return to_tuple(self.adjacency.begin(index),
-                             self.adjacency.size(index));
-           },
-           "index"_a)
+      .def(
+          "get_neighbors",
+          [](const Graph &self, int64_t index)
+          {
+            if (index < 0 || index >= self.count)
+              return nb::tuple();
+            return to_tuple(self.adjacency.begin(index),
+                            self.adjacency.size(index));
+          },
+          "index"_a)
       .def("full_graph",
            [](const Graph &self)
            {
              nb::dict result;
              for (int64_t i = 0; i < self.count; i++)
-               result[nb::int_(i)] = to_tuple(self.adjacency.begin(i),
-                                              self.adjacency.size(i));
+               result[nb::int_(i)] =
+                   to_tuple(self.adjacency.begin(i), self.adjacency.size(i));
              return result;
            })
-      .def("edges",
-           [](const Graph &self) { return to_edge_array(self.adjacency); },
-           "Return each undirected edge once as an (E, 2) int64 array with "
-           "column 0 < column 1, sorted lexicographically.");
+      .def(
+          "edges",
+          [](const Graph &self) { return to_edge_array(self.adjacency); },
+          "Return each undirected edge once as an (E, 2) int64 array with "
+          "column 0 < column 1, sorted lexicographically.");
 }
