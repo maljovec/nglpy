@@ -55,10 +55,14 @@ def as_points(X: ArrayLike) -> NDArray[np.float64]:
 
     """
     X = np.ascontiguousarray(X, dtype=np.float64)
-    if X.size == 0:
-        X = X.reshape(len(X), 0)
+    # An empty list has no rows to say how many dimensions it has
+    if X.ndim == 1 and X.size == 0:
+        X = X.reshape(0, 0)
     if X.ndim != 2:
         raise ValueError(f"X must be two-dimensional, got shape {X.shape}")
+    # NaN never lies inside a region, so it would connect to every point
+    if not np.isfinite(X).all():
+        raise ValueError("X must not contain NaN or infinite values")
     return X
 
 
@@ -69,14 +73,23 @@ def as_edges(edges: ArrayLike) -> NDArray[np.int64]:
     Parameters
     ----------
     edges : array_like
-      A sequence of (i, j) index pairs.
+      A sequence of (i, j) integer index pairs, or an empty sequence.
 
     Returns
     -------
     numpy.ndarray
 
     """
-    return np.ascontiguousarray(np.asarray(edges, dtype=np.int64).reshape(-1, 2))
+    edges = np.asarray(edges)
+    if edges.size == 0:
+        return np.empty((0, 2), dtype=np.int64)
+    if edges.ndim != 2 or edges.shape[1] != 2:
+        raise ValueError(
+            f"edges must be an (E, 2) array of index pairs, got shape {edges.shape}"
+        )
+    if not np.issubdtype(edges.dtype, np.integer):
+        raise ValueError(f"edges must hold integer indices, got {edges.dtype}")
+    return np.ascontiguousarray(edges, dtype=np.int64)
 
 
 def unique_edges(edges: NDArray[np.int64]) -> NDArray[np.int64]:
