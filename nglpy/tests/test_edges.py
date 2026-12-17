@@ -1,10 +1,14 @@
 """This module will test the NumPy edge array returned by the graphs"""
 
-import unittest
-
 import numpy as np
+import pytest
 
 import nglpy
+
+
+@pytest.fixture
+def points():
+    return np.random.default_rng(0).uniform(size=(200, 3))
 
 
 def expected_edges(graph):
@@ -13,47 +17,35 @@ def expected_edges(graph):
     return sorted(pairs)
 
 
-class TestEdges(unittest.TestCase):
-    """Class for testing the edges method"""
-
-    def setUp(self):
-        self.points = np.random.default_rng(0).uniform(size=(200, 3))
-
-    def check_edges(self, graph):
-        edges = graph.edges()
-        self.assertEqual(edges.dtype, np.int64)
-        self.assertEqual(edges.ndim, 2)
-        self.assertEqual(edges.shape[1], 2)
-        self.assertTrue(edges.flags.c_contiguous)
-        self.assertEqual(
-            [tuple(edge) for edge in edges.tolist()], expected_edges(graph)
-        )
-
-    def test_empty_region_graph(self):
-        """edges() matches full_graph() for strict and relaxed graphs"""
-        for relaxed in (False, True):
-            for max_neighbors in (-1, 10):
-                with self.subTest(relaxed=relaxed, max_neighbors=max_neighbors):
-                    graph = nglpy.EmptyRegionGraph(
-                        max_neighbors=max_neighbors, relaxed=relaxed
-                    )
-                    graph.build(self.points)
-                    self.check_edges(graph)
-                    self.assertGreater(len(graph.edges()), 0)
-
-    def test_prebuilt_graph(self):
-        """edges() matches full_graph() and drops repeated input edges"""
-        graph = nglpy.PrebuiltGraph(edges=[(0, 1), (1, 2), (2, 1), (4, 1), (2, 3)])
-        graph.build(self.points[:5])
-        self.check_edges(graph)
-        self.assertEqual(graph.edges().tolist(), [[0, 1], [1, 2], [1, 4], [2, 3]])
-
-    def test_empty(self):
-        """An empty graph has an empty (0, 2) edge array"""
-        graph = nglpy.EmptyRegionGraph(max_neighbors=4)
-        graph.build([])
-        self.assertEqual(graph.edges().shape, (0, 2))
+def check_edges(graph):
+    edges = graph.edges()
+    assert edges.dtype == np.int64
+    assert edges.ndim == 2
+    assert edges.shape[1] == 2
+    assert edges.flags.c_contiguous
+    assert [tuple(edge) for edge in edges.tolist()] == expected_edges(graph)
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize("max_neighbors", [-1, 10], ids=["k-1", "k10"])
+@pytest.mark.parametrize("relaxed", [False, True], ids=["strict", "relaxed"])
+def test_empty_region_graph(points, relaxed, max_neighbors):
+    """edges() matches full_graph() for strict and relaxed graphs"""
+    graph = nglpy.EmptyRegionGraph(max_neighbors=max_neighbors, relaxed=relaxed)
+    graph.build(points)
+    check_edges(graph)
+    assert len(graph.edges()) > 0
+
+
+def test_prebuilt_graph(points):
+    """edges() matches full_graph() and drops repeated input edges"""
+    graph = nglpy.PrebuiltGraph(edges=[(0, 1), (1, 2), (2, 1), (4, 1), (2, 3)])
+    graph.build(points[:5])
+    check_edges(graph)
+    assert graph.edges().tolist() == [[0, 1], [1, 2], [1, 4], [2, 3]]
+
+
+def test_empty():
+    """An empty graph has an empty (0, 2) edge array"""
+    graph = nglpy.EmptyRegionGraph(max_neighbors=4)
+    graph.build([])
+    assert graph.edges().shape == (0, 2)
