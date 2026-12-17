@@ -317,7 +317,9 @@ std::vector<int64_t> pruneStrict(const Test &test, const Points<T> &points,
       continue;
     }
     const Edge<T> edge(points[i], points[j], points.dims);
-    if (edge.len2 == 0)
+    // Coincident points have no region between them to test, so empty region
+    // graphs never connect them; a prebuilt graph keeps every edge it's given
+    if (Test::prunes && edge.len2 == 0)
     {
       continue;
     }
@@ -356,7 +358,9 @@ std::vector<int64_t> pruneRelaxed(const Test &test, const Points<T> &points,
       continue;
     }
     const Edge<T> edge(points[i], points[j], points.dims);
-    if (edge.len2 == 0)
+    // Coincident points have no region between them to test, so empty region
+    // graphs never connect them; a prebuilt graph keeps every edge it's given
+    if (Test::prunes && edge.len2 == 0)
     {
       continue;
     }
