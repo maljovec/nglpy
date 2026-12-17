@@ -39,11 +39,15 @@ repos:
       - id: ruff-format
   - repo: local
     hooks:
-      - id: mypy
-        name: mypy
-        entry: "mypy --config-file=pyproject.toml"
-        language: system
-        types: [python]
+      # ty resolves nglpy's imports from the hook's environment, so it carries
+      # nglpy's dependencies; nglpy/_ngl.pyi types the C++ extension
+      - id: ty
+        name: ty
+        entry: ty check
+        language: python
+        additional_dependencies: [ty==1.4.0, numpy, scipy, scikit-learn]
+        types_or: [python, pyi]
+        pass_filenames: false
         require_serial: true
       # - id: bandit
       #   name: bandit
