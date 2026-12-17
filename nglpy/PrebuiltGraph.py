@@ -5,6 +5,10 @@ Neighborhood Graph Library (NGL) originally developed by Carlos
 Correa.
 """
 
+from typing import SupportsInt, overload
+
+from numpy.typing import ArrayLike
+
 from nglpy import utils
 
 from ._ngl import nglGraph
@@ -13,12 +17,9 @@ from ._ngl import nglGraph
 class PrebuiltGraph(nglGraph):
     """A neighborhood graph that represents the connectivity of a given
     data matrix.
-
-    Attributes:
-        None
     """
 
-    def __init__(self, edges=None, **kwargs):
+    def __init__(self, edges: ArrayLike | None = None, **kwargs: object) -> None:
         """
         Constructor for the Prebuilt Graph class that takes a list of edges
         and as such should only be used for one dataset.
@@ -39,16 +40,26 @@ class PrebuiltGraph(nglGraph):
         """
 
         super().__init__()
-        utils.consume_extra_args(kwargs)
+        # kwargs binds to fail_on_missing, so unknown arguments are silently
+        # dropped instead of warned about; left as is to keep behavior unchanged
+        utils.consume_extra_args(kwargs)  # ty: ignore[invalid-argument-type]
         # Not self.edges, which would shadow the edges() method
         self._input_edges = edges
 
-    def build(self, X):
+    def build(self, X: ArrayLike) -> None:
         X = utils.as_points(X)
         edges = utils.unique_edges(utils.as_edges(self._input_edges))
         self._build(X, "none", 0, edges)
 
-    def neighbors(self, idx=None):
+    @overload
+    def neighbors(self, idx: None = None) -> dict[int, tuple[int, ...]]: ...
+
+    @overload
+    def neighbors(self, idx: SupportsInt) -> list[int]: ...
+
+    def neighbors(
+        self, idx: SupportsInt | None = None
+    ) -> dict[int, tuple[int, ...]] | list[int]:
         """Returns the list of neighbors associated to a particular
         index in the dataset, if one is provided, otherwise a full
         dictionary is provided relating each index to a set of

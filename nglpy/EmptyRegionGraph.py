@@ -5,6 +5,10 @@ Neighborhood Graph Library (NGL) originally developed by Carlos
 Correa.
 """
 
+from typing import SupportsInt, overload
+
+from numpy.typing import ArrayLike
+
 from nglpy import utils
 
 from ._ngl import nglGraph
@@ -13,12 +17,17 @@ from ._ngl import nglGraph
 class EmptyRegionGraph(nglGraph):
     """A neighborhood graph that represents the connectivity of a given
     data matrix.
-
-    Attributes:
-        None
     """
 
-    def __init__(self, *, max_neighbors=-1, relaxed=False, beta=1, p=2.0, **kwargs):
+    def __init__(
+        self,
+        *,
+        max_neighbors: int = -1,
+        relaxed: bool = False,
+        beta: float = 1,
+        p: float = 2.0,
+        **kwargs: object,
+    ) -> None:
         """
         Constructor for the Empty Region Graph class that takes several keyword
         only arguments and configures a Graph object that can be applied to
@@ -81,14 +90,16 @@ class EmptyRegionGraph(nglGraph):
         """
 
         super().__init__()
-        utils.consume_extra_args(kwargs)
+        # kwargs binds to fail_on_missing, so unknown arguments are silently
+        # dropped instead of warned about; left as is to keep behavior unchanged
+        utils.consume_extra_args(kwargs)  # ty: ignore[invalid-argument-type]
 
         self.max_neighbors = max_neighbors
         self.relaxed = relaxed
         self.beta = beta
         self.p = p
 
-    def build(self, X):
+    def build(self, X: ArrayLike) -> None:
         X = utils.as_points(X)
         rows = X.shape[0]
 
@@ -109,7 +120,15 @@ class EmptyRegionGraph(nglGraph):
 
         self._build(X, graph, self.beta, edges)
 
-    def neighbors(self, idx=None):
+    @overload
+    def neighbors(self, idx: None = None) -> dict[int, tuple[int, ...]]: ...
+
+    @overload
+    def neighbors(self, idx: SupportsInt) -> list[int]: ...
+
+    def neighbors(
+        self, idx: SupportsInt | None = None
+    ) -> dict[int, tuple[int, ...]] | list[int]:
         """Returns the list of neighbors associated to a particular
         index in the dataset, if one is provided, otherwise a full
         dictionary is provided relating each index to a set of

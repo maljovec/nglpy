@@ -6,9 +6,10 @@ import warnings
 
 import numpy as np
 import sklearn.neighbors
+from numpy.typing import ArrayLike, NDArray
 
 
-def consume_extra_args(fail_on_missing=False, **kwargs):
+def consume_extra_args(fail_on_missing: bool = False, **kwargs: object) -> None:
     """
     Supports forward compatibility.
 
@@ -39,7 +40,7 @@ def consume_extra_args(fail_on_missing=False, **kwargs):
             warnings.warn(msg, UserWarning, stacklevel=3)
 
 
-def as_points(X):
+def as_points(X: ArrayLike) -> NDArray[np.float64]:
     """
     Returns X as the C-contiguous float64 (N, D) array the C++ graph reads.
 
@@ -61,7 +62,7 @@ def as_points(X):
     return X
 
 
-def as_edges(edges):
+def as_edges(edges: ArrayLike) -> NDArray[np.int64]:
     """
     Returns edges as the C-contiguous int64 (E, 2) array the C++ graph reads.
 
@@ -78,7 +79,7 @@ def as_edges(edges):
     return np.ascontiguousarray(np.asarray(edges, dtype=np.int64).reshape(-1, 2))
 
 
-def unique_edges(edges):
+def unique_edges(edges: NDArray[np.int64]) -> NDArray[np.int64]:
     """
     Drops repeated undirected edges, keeping the first occurrence of each
     pair in its original order and orientation.
@@ -97,12 +98,14 @@ def unique_edges(edges):
         return as_edges(edges)
     lo = edges.min(axis=1)
     hi = edges.max(axis=1)
-    keys = lo * (int(hi.max()) + 1) + hi
+    # numpy >= 2.5 needs Python 3.12, and its ndarray.max stub fails to resolve
+    # when ty checks against Python 3.11
+    keys = lo * (int(hi.max()) + 1) + hi  # ty: ignore[invalid-argument-type]
     _, first = np.unique(keys, return_index=True)
     return as_edges(edges[np.sort(first)])
 
 
-def knn_edges(X, k):
+def knn_edges(X: NDArray[np.floating], k: int) -> NDArray[np.int64]:
     """
     Returns the k-nearest-neighbor edges that graph pruning starts from,
     without self loops or repeated undirected edges.
