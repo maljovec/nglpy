@@ -1,0 +1,168 @@
+"""
+Cone graphs: Yao and Theta graphs, which split the space around each point
+into cones and keep a few neighbors in each.
+"""
+
+from typing import Literal, SupportsInt, overload
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+from samply import domains, strategies
+
+from nglpy import utils
+
+from ._ngl import nglGraph
+
+
+class ConeGraph(nglGraph):
+    """A neighborhood graph that splits the space around each point into cones
+    and keeps a few neighbors in each, as in section 7.2 of D. Maljovec's
+    dissertation, Topological Models for Safety Analysis.
+    """
+
+    def __init__(
+        self,
+        *,
+        cones: int = 8,
+        per_cone: int = 1,
+        kind: Literal["yao", "theta"] = "yao",
+        axes: ArrayLike | None = None,
+        seed: int | None = 0,
+        max_neighbors: int = -1,
+        n_jobs: int | None = -1,
+        **kwargs: object,
+    ) -> None:
+        """
+        Constructor for the Cone Graph class that takes several keyword only
+        arguments and configures a Graph object that can be applied to
+        different datasets.
+
+        Parameters
+        ----------
+        cones : int
+            How many cones split the space around each point. Their axes are
+            spread evenly over the unit sphere (a centroidal Voronoi
+            tessellation of it, from samply), and a neighbor belongs to the
+            cone whose axis is closest to it in angle. Ignored when axes are
+            given.
+        per_cone : int
+            How many neighbors each cone keeps.
+        kind : {"yao", "theta"}
+            Which neighbors a cone keeps: the nearest ("yao"), or those whose
+            projection onto the cone's axis is shortest ("theta").
+        axes : array_like, optional
+            The cones' axes as a (cones, D) array of directions, instead of
+            generating them. Each row is scaled to unit length.
+        seed : int or None
+            The seed for generating the axes, so the same seed gives the same
+            graph. None picks new axes on every build. Ignored when axes are
+            given.
+        max_neighbors : int
+            How many nearest neighbors of each point are considered before
+            the cones choose among them. The default of -1, any value of 0 or
+            less, or a value of at least the number of points minus one
+            considers every point.
+        n_jobs : int or None
+            The number of parallel jobs scikit-learn uses for the k-nearest
+            neighbor search when max_neighbors limits the candidates. The
+            default of -1 uses every core.
+
+        kwargs
+            Forward-compatible catch-all dictionary that will allow us to throw
+            a warning for every named parameter not available in this version.
+
+        Returns
+        -------
+        None
+
+        """
+
+        super().__init__()
+        utils.consume_extra_args(False, **kwargs)
+
+        if kind not in ("yao", "theta"):
+            raise ValueError(f'kind must be "yao" or "theta", got {kind!r}')
+        if per_cone < 1:
+            raise ValueError(f"per_cone must be at least 1, got {per_cone}")
+        if axes is None:
+            if cones < 1:
+                raise ValueError(f"cones must be at least 1, got {cones}")
+            self.axes = None
+        else:
+            given = np.asarray(axes, dtype=np.float64)
+            if given.ndim != 2 or len(given) == 0:
+                raise ValueError(f"axes must be a (cones, D) array, got {given.shape}")
+            lengths = np.linalg.norm(given, axis=1, keepdims=True)
+            if not np.isfinite(given).all() or (lengths == 0).any():
+                raise ValueError("axes must be finite and nonzero")
+            self.axes = given / lengths
+            cones = len(given)
+
+        self.cones = cones
+        self.per_cone = per_cone
+        self.kind = kind
+        self.seed = seed
+        self.max_neighbors = max_neighbors
+        self.n_jobs = n_jobs
+
+    def cone_axes(self, dimensions: int) -> NDArray[np.float64]:
+        """
+        Returns the cones' axes for data with the given number of dimensions,
+        as a (cones, dimensions) array of unit vectors.
+        """
+        if self.axes is not None:
+            if self.axes.shape[1] != dimensions:
+                raise ValueError(
+                    f"axes have {self.axes.shape[1]} dimensions but the data "
+                    f"has {dimensions}"
+                )
+            return self.axes
+        if dimensions < 2:
+            raise ValueError(
+                "generating cone axes needs data with at least 2 dimensions; "
+                "pass axes for other data"
+            )
+        axes = strategies.cvt(self.cones, domains.Sphere(dimensions), rng=self.seed)
+        return axes / np.linalg.norm(axes, axis=1, keepdims=True)
+
+    def build(self, X: ArrayLike) -> None:
+        X = utils.as_points(X)
+        rows, dimensions = X.shape
+
+        max_neighbors = self.max_neighbors
+        if max_neighbors <= 0 or max_neighbors >= rows - 1:
+            edges = utils.as_edges([])
+        else:
+            edges = utils._knn_pairs(X, max_neighbors, n_jobs=self.n_jobs)
+
+        axes = np.ascontiguousarray(self.cone_axes(dimensions))
+        self._build_cones(X, axes, self.per_cone, self.kind == "theta", edges)
+
+    @overload
+    def neighbors(self, idx: None = None) -> dict[int, tuple[int, ...]]: ...
+
+    @overload
+    def neighbors(self, idx: SupportsInt) -> list[int]: ...
+
+    def neighbors(
+        self, idx: SupportsInt | None = None
+    ) -> dict[int, tuple[int, ...]] | list[int]:
+        """Returns the list of neighbors associated to a particular
+        index in the dataset, if one is provided, otherwise a full
+        dictionary is provided relating each index to a set of
+        connected indices.
+
+        Args:
+            idx: (optional) a single index of the point in the input
+                data matrix for which we want to retrieve neighbors.
+
+        Returns:
+            A list of indices connected to either the provided input
+            index, or a dictionary where the keys are the indices in the
+            whole dataset and the values are sets of indices connected
+            to the key index.
+        """
+        if idx is None:
+            return dict(self.full_graph())
+        else:
+            return list(super().get_neighbors(int(idx)))

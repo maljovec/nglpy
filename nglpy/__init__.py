@@ -1,9 +1,10 @@
 import importlib.metadata
 
+from .ConeGraph import ConeGraph
 from .EmptyRegionGraph import EmptyRegionGraph
 from .PrebuiltGraph import PrebuiltGraph
 
-__all__ = ["EmptyRegionGraph", "PrebuiltGraph"]
+__all__ = ["ConeGraph", "EmptyRegionGraph", "PrebuiltGraph"]
 
 try:
     __version__ = importlib.metadata.version("nglpy")

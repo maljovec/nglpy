@@ -32,6 +32,7 @@ dependencies = [
     "scipy",
     "numpy",
 	"scikit-learn",
+    "samply>=1.0",
 ]
 
 [project.optional-dependencies]

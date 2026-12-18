@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "pruning.hpp"
@@ -154,6 +153,42 @@ EdgeResult to_edge_array(const nglpy::Adjacency &adjacency)
   return {data, {count, 2}, owner};
 }
 
+// Rejects edges that don't index into the points
+void checkEdges(const int64_t *edges, int64_t numEdges, int64_t rows)
+{
+  for (int64_t i = 0; i < 2 * numEdges; i++)
+  {
+    if (edges[i] < 0 || edges[i] >= rows)
+    {
+      throw nb::index_error("edge index out of range");
+    }
+  }
+}
+
+// Copies X into a new graph and builds its adjacency with the GIL released.
+// Building into a local means no Python-visible state changes meanwhile, and
+// the inputs stay alive through the arrays the caller holds.
+template <typename Build>
+Graph buildWithoutGil(const PointArray &X, const Build &buildAdjacency)
+{
+  const auto rows = static_cast<int64_t>(X.shape(0));
+  const auto cols = static_cast<int64_t>(X.shape(1));
+  Graph result;
+  {
+    const nb::gil_scoped_release release;
+    result.points.assign(X.data(), X.data() + (rows * cols));
+    result.count = rows;
+    result.dims = cols;
+    const nglpy::Points<double> points{
+        result.points.data(),
+        rows,
+        cols,
+    };
+    result.adjacency = buildAdjacency(points);
+  }
+  return result;
+}
+
 } // namespace
 
 // NB_MODULE expands to nanobind's own definitions, which these checks flag
@@ -172,44 +207,55 @@ NB_MODULE(_ngl, m)
              double beta, const EdgeArray &edges, bool openRegions, double p,
              bool bothEndpoints)
           {
-            const auto rows = static_cast<int64_t>(X.shape(0));
-            const auto cols = static_cast<int64_t>(X.shape(1));
             const auto numEdges = static_cast<int64_t>(edges.shape(0));
             const int64_t *e = edges.data();
-
-            for (int64_t i = 0; i < 2 * numEdges; i++)
-            {
-              if (e[i] < 0 || e[i] >= rows)
-              {
-                throw nb::index_error("edge index out of range");
-              }
-            }
+            checkEdges(e, numEdges, static_cast<int64_t>(X.shape(0)));
             if (graph != "beta skeleton" && graph != "relaxed beta skeleton" &&
                 graph != "none")
             {
               throw nb::value_error(("unknown graph type: " + graph).c_str());
             }
-
-            // Build into a local so no Python-visible state changes while
-            // the GIL is released; the inputs stay alive via X and edges
-            Graph result;
-            {
-              const nb::gil_scoped_release release;
-              result.points.assign(X.data(), X.data() + (rows * cols));
-              result.count = rows;
-              result.dims = cols;
-              const nglpy::Points<double> points{
-                  result.points.data(),
-                  rows,
-                  cols,
-              };
-              result.adjacency = build(graph, beta, openRegions, p,
-                                       bothEndpoints, points, e, numEdges);
-            }
-            self = std::move(result);
+            self = buildWithoutGil(X,
+                                   [&](const nglpy::Points<double> &points)
+                                   {
+                                     return build(graph, beta, openRegions, p,
+                                                  bothEndpoints, points, e,
+                                                  numEdges);
+                                   });
           },
           "X"_a, "graph"_a, "beta"_a, "edges"_a, "open_regions"_a = false,
           "p"_a = euclidean, "both_endpoints"_a = false)
+      .def(
+          "_build_cones",
+          [](Graph &self, const PointArray &X, const PointArray &axes,
+             int64_t perCone, bool theta, const EdgeArray &edges)
+          {
+            const auto numEdges = static_cast<int64_t>(edges.shape(0));
+            const int64_t *e = edges.data();
+            checkEdges(e, numEdges, static_cast<int64_t>(X.shape(0)));
+            const auto numAxes = static_cast<int64_t>(axes.shape(0));
+            if (numAxes < 1 || axes.shape(1) != X.shape(1))
+            {
+              throw nb::value_error(
+                  "axes must be a non-empty array with one column per "
+                  "dimension of X");
+            }
+            if (perCone < 1)
+            {
+              throw nb::value_error("per_cone must be at least 1");
+            }
+            self = buildWithoutGil(
+                X,
+                [&](const nglpy::Points<double> &points)
+                {
+                  const nglpy::Adjacency candidates =
+                      nglpy::from_edges(e, numEdges, points.count);
+                  return nglpy::coneGraph(points,
+                                          numEdges > 0 ? &candidates : nullptr,
+                                          axes.data(), numAxes, perCone, theta);
+                });
+          },
+          "X"_a, "axes"_a, "per_cone"_a, "theta"_a, "edges"_a)
       .def("dimension", [](const Graph &self) { return self.dims; })
       .def("size", [](const Graph &self) { return self.count; })
       .def("max", &Graph::max, "dim"_a)
