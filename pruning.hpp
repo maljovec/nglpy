@@ -200,15 +200,23 @@ struct BetaSkeleton
   // Whether points exactly on the region's boundary leave the edge in place
   // (open, as in Correa & Lindstrom 2011) or block it (closed, the default)
   bool openRegion;
+  // The norm of the balls whose intersection is the region (dissertation
+  // section 7.1); p = 2 is the classic beta-skeleton
+  T p;
 
   // NGL stored beta as a float, and the graphs depend on that rounding
-  explicit BetaSkeleton(T beta, bool openRegion = false)
-      : beta(static_cast<T>(static_cast<float>(beta))), openRegion(openRegion)
+  explicit BetaSkeleton(T beta, bool openRegion = false, T p = 2)
+      : beta(static_cast<T>(static_cast<float>(beta))), openRegion(openRegion),
+        p(p)
   {
   }
 
   T margin(const Edge<T> &e, const T *r) const
   {
+    if (p != 2)
+    {
+      return profileMargin(e, r);
+    }
     if (beta < 1.0)
     {
       return circleMargin(e, r);
@@ -217,6 +225,60 @@ struct BetaSkeleton
   }
 
 private:
+  // The region of any p, reduced to one dimension as in dissertation section
+  // 7.3.1: it is symmetric around the edge, so compare r's L2 distance from
+  // the edge with the region's half-width where r projects onto the edge. The
+  // margin is in squared lengths, like the others.
+  T profileMargin(const Edge<T> &e, const T *r) const
+  {
+    T rDotQ = 0;
+    for (int64_t d = 0; d < e.dims; d++)
+    {
+      rDotQ += (r[d] - e.p[d]) * (e.q[d] - e.p[d]);
+    }
+    const T t = rDotQ / e.len2;
+    T away2 = 0;
+    for (int64_t d = 0; d < e.dims; d++)
+    {
+      const T projection = e.along(t, d);
+      away2 += (r[d] - projection) * (r[d] - projection);
+    }
+
+    // How far r projects from the midpoint, in half-lengths of the edge; the
+    // region lies strictly between the endpoints for every beta and p
+    const T u = std::abs((2 * t) - 1);
+    if (u >= 1)
+    {
+      const T beyond2 = (u - 1) * (u - 1) * e.radius2;
+      return away2 + beyond2;
+    }
+    const T halfWidth = profile(u);
+    return away2 - (halfWidth * halfWidth * e.radius2);
+  }
+
+  // The region's half-width at u, in half-lengths of the edge (dissertation
+  // Eqs. 7.8 and 7.9), written as r (1 - (x / r)^p)^(1 / p) so that large p
+  // can't overflow and p = infinity needs no special case
+  [[nodiscard]] T profile(T u) const
+  {
+    if (beta >= 1)
+    {
+      // A p-ball of radius beta centered beta - 1 beyond the midpoint, on the
+      // far side from the nearer endpoint
+      const T fromCenter = u + beta - 1;
+      return beta * root(1 - std::pow(fromCenter / beta, p));
+    }
+    // A p-ball of radius 1 / beta through both endpoints, centered away from
+    // the edge; the region is what lies between the edge and its far side
+    const T radius = 1 / beta;
+    const T center = radius * root(1 - std::pow(beta, p));
+    return std::max(T(0),
+                    (radius * root(1 - std::pow(u / radius, p))) - center);
+  }
+
+  // The p-th root, of a value that rounding may push just below zero
+  [[nodiscard]] T root(T x) const { return std::pow(std::max(T(0), x), 1 / p); }
+
   // For beta < 1 the region is the intersection of two large circles through
   // p and q, so measure r against the circle on r's side of the edge
   T circleMargin(const Edge<T> &e, const T *r) const

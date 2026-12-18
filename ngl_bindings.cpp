@@ -29,6 +29,9 @@ using EdgeResult =
 namespace
 {
 
+// The norm of the classic beta-skeleton's balls, and the default p
+constexpr double euclidean = 2.0;
+
 struct Graph
 {
   std::vector<double> points;
@@ -86,7 +89,7 @@ struct Graph
 // prebuilt graph ("none") keeps the edges it is given, even if none, except
 // self loops and edges between coincident points.
 nglpy::Adjacency build(const std::string &graph, double beta, bool openRegions,
-                       const nglpy::Points<double> &points,
+                       double p, const nglpy::Points<double> &points,
                        const int64_t *edges, int64_t numEdges)
 {
   nglpy::Adjacency candidates =
@@ -97,8 +100,8 @@ nglpy::Adjacency build(const std::string &graph, double beta, bool openRegions,
   {
     return nglpy::prune(nglpy::KeepAll<double>(), points, c, false);
   }
-  return nglpy::prune(nglpy::BetaSkeleton<double>(beta, openRegions), points, c,
-                      graph == "relaxed beta skeleton");
+  return nglpy::prune(nglpy::BetaSkeleton<double>(beta, openRegions, p), points,
+                      c, graph == "relaxed beta skeleton");
 }
 
 // SWIG returned std::set as a tuple, and downstream code (e.g., topopy)
@@ -165,7 +168,7 @@ NB_MODULE(_ngl, m)
       .def(
           "_build",
           [](Graph &self, const PointArray &X, const std::string &graph,
-             double beta, const EdgeArray &edges, bool openRegions)
+             double beta, const EdgeArray &edges, bool openRegions, double p)
           {
             const auto rows = static_cast<int64_t>(X.shape(0));
             const auto cols = static_cast<int64_t>(X.shape(1));
@@ -199,11 +202,12 @@ NB_MODULE(_ngl, m)
                   cols,
               };
               result.adjacency =
-                  build(graph, beta, openRegions, points, e, numEdges);
+                  build(graph, beta, openRegions, p, points, e, numEdges);
             }
             self = std::move(result);
           },
-          "X"_a, "graph"_a, "beta"_a, "edges"_a, "open_regions"_a = false)
+          "X"_a, "graph"_a, "beta"_a, "edges"_a, "open_regions"_a = false,
+          "p"_a = euclidean)
       .def("dimension", [](const Graph &self) { return self.dims; })
       .def("size", [](const Graph &self) { return self.count; })
       .def("max", &Graph::max, "dim"_a)

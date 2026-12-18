@@ -79,14 +79,14 @@ class EmptyRegionGraph(nglGraph):
             For an interactive example of how these values interact, see:
             http://www.cs.utah.edu/~maljovec/bpSkeleton.html
         p : float
-            A positive value working in conjunction with the beta value to
-            specify the shape and size of the empty region required around a
-            valid edge. Thsi value specifies the Lp-norm to use for generating
-            the empty regions. Roughly, beta is a size parameter and p is a
-            shape parameter. For p values less than one, beta is inversely
-            proportional to the size of the empty region, and for p values
-            greater than one, beta is directly proportional to the size of the
-            empty region. When p is one, the beta parameter is irrelevant.
+            The norm of the balls whose intersection is the empty region,
+            setting its shape while beta sets its size: 2 (the default) is the
+            classic beta-skeleton, 1 gives a diamond, and ``math.inf`` a box.
+            Any positive value works. The shape is measured around the edge, so
+            rotating the data doesn't change the graph. For p values less than
+            one, beta is inversely proportional to the size of the empty
+            region, and for p values greater than one, beta is directly
+            proportional to it. When p is one, beta is irrelevant.
 
             For an interactive example of how these values interact, see:
             http://www.cs.utah.edu/~maljovec/bpSkeleton.html
@@ -115,6 +115,8 @@ class EmptyRegionGraph(nglGraph):
         if not (math.isfinite(beta) and beta > 0):
             raise ValueError(f"beta must be a positive, finite number, got {beta}")
         self.beta = beta
+        if not p > 0:
+            raise ValueError(f"p must be a positive number, got {p}")
         self.p = p
         self.n_jobs = n_jobs
 
@@ -137,7 +139,9 @@ class EmptyRegionGraph(nglGraph):
         else:
             graph = "beta skeleton"
 
-        self._build(X, graph, self.beta, edges, open_regions=self.open_regions)
+        self._build(
+            X, graph, self.beta, edges, open_regions=self.open_regions, p=self.p
+        )
 
     @overload
     def neighbors(self, idx: None = None) -> dict[int, tuple[int, ...]]: ...
