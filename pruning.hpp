@@ -39,7 +39,8 @@ struct Points
 
 // Compressed sparse rows: the neighbors of point i are
 // indices[offsets[i]] up to (not including) indices[offsets[i + 1]]
-struct Adjacency
+// gcov counts the implicit copy constructor, which nothing calls, on this line
+struct Adjacency // GCOVR_EXCL_LINE
 {
   std::vector<int64_t> offsets;
   std::vector<int64_t> indices;
