@@ -207,6 +207,10 @@ struct BetaSkeleton
   // The norm of the balls whose intersection is the region (dissertation
   // section 7.1); p = 2 is the classic beta-skeleton
   T p;
+  // The p-ball whose cross section bounds the region, set by the constructor
+  T radius = 0;
+  T invRadius = 0;
+  T offset = 0;
 
   // NGL stored beta as a float, and the graphs depend on that rounding
   explicit BetaSkeleton(T beta, bool openRegion = false, T p = 2)
@@ -292,10 +296,6 @@ private:
     x = std::max(T(0), x);
     return p == 2 ? x : std::pow(x, 2 / p);
   }
-
-  T radius = 0;
-  T invRadius = 0;
-  T offset = 0;
 };
 
 // How close to zero, relative to the edge's squared length, a margin must be
