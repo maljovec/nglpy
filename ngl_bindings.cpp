@@ -83,7 +83,8 @@ struct Graph
 // Builds the graph type Python asks for from the candidate edges. For the
 // empty region graphs, an empty edge list makes every point a candidate, which
 // is how Python asks for that when max_neighbors covers every point. A
-// prebuilt graph ("none") keeps exactly the edges it is given, even if none.
+// prebuilt graph ("none") keeps the edges it is given, even if none, except
+// self loops and edges between coincident points.
 nglpy::Adjacency build(const std::string &graph, double beta, bool openRegions,
                        const nglpy::Points<double> &points,
                        const int64_t *edges, int64_t numEdges)

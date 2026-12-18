@@ -44,14 +44,17 @@ class EmptyRegionGraph(nglGraph):
         Parameters
         ----------
         max_neighbors : int
-            The maximum number of neighbors any one point can have. This is an
-            efficiency heuristic that will limit the underlying k-nearest
-            neighbor searching algorithm to only return max_neighbors edges per
-            point which will then be pruned using the empty region criteria.
-            This can cause a large speed-up over a full brute force edge search
-            while having often little effect on the actual graph returned.
-            Oftentimes, limiting the size of the empty region graph in this way
-            is a benefit not a detriment for desired graph qualities.
+            How many nearest neighbors of each point become candidate edges
+            before pruning; it is not a cap on a point's final number of
+            neighbors. A pair is a candidate if either point is among the
+            other's max_neighbors nearest neighbors, and edges are kept
+            symmetrically, so a point can end up with more neighbors than
+            this. The default of -1, any value of 0 or less, or a value of at
+            least the number of points minus one makes every pair a candidate
+            and gives the exact graph. Smaller values build much faster, but a
+            pair that is never a candidate can't become an edge, so too small
+            a value drops edges of the exact graph, especially in higher
+            dimensions.
         relaxed : bool
             Determines whether the relaxed graph (as determined by Correa and
             Lindstrom's algorithm) should be computed. A relaxed edge
