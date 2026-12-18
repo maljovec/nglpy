@@ -26,6 +26,7 @@ class EmptyRegionGraph(nglGraph):
         max_neighbors: int = -1,
         relaxed: bool = False,
         open_regions: bool = False,
+        both_endpoints: bool = False,
         beta: float = 1,
         p: float = 2.0,
         n_jobs: int | None = -1,
@@ -67,6 +68,14 @@ class EmptyRegionGraph(nglGraph):
             and such a point blocks the edge, so a square keeps neither of its
             diagonals and edges never cross. True makes the region open, as in
             Correa and Lindstrom (2011), so a square keeps both diagonals.
+        both_endpoints : bool
+            Only matters for strict graphs built with max_neighbors. By
+            default (False) each point tests its candidate edges against its
+            own candidates, and an edge is kept if either endpoint's test
+            passes: the symmetric graph of Correa and Lindstrom (2011). True
+            also tests each edge against the other endpoint's candidates, so
+            fewer edges survive that the exact graph rejects, at roughly twice
+            the cost of pruning.
         beta : float
             A positive value working in conjunction with the p value to specify
             the size and shape of the empty region required around a valid
@@ -112,6 +121,7 @@ class EmptyRegionGraph(nglGraph):
         self.max_neighbors = max_neighbors
         self.relaxed = relaxed
         self.open_regions = open_regions
+        self.both_endpoints = both_endpoints
         if not (math.isfinite(beta) and beta > 0):
             raise ValueError(f"beta must be a positive, finite number, got {beta}")
         self.beta = beta
@@ -140,7 +150,13 @@ class EmptyRegionGraph(nglGraph):
             graph = "beta skeleton"
 
         self._build(
-            X, graph, self.beta, edges, open_regions=self.open_regions, p=self.p
+            X,
+            graph,
+            self.beta,
+            edges,
+            open_regions=self.open_regions,
+            p=self.p,
+            both_endpoints=self.both_endpoints,
         )
 
     @overload
