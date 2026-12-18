@@ -168,9 +168,13 @@ struct Edge
   int64_t dims;
   T len2;
   T radius2;
+  // 1 / len2, so the region tests, which run many times per edge, multiply
+  // instead of divide
+  T invLen2;
 
   Edge(const T *p, const T *q, int64_t dims)
-      : p(p), q(q), dims(dims), len2(distance2(p, q, dims)), radius2(len2 / 4)
+      : p(p), q(q), dims(dims), len2(distance2(p, q, dims)), radius2(len2 / 4),
+        invLen2(1 / len2)
   {
   }
 
@@ -209,6 +213,22 @@ struct BetaSkeleton
       : beta(static_cast<T>(static_cast<float>(beta))), openRegion(openRegion),
         p(p)
   {
+    // The p-ball whose cross section bounds the region, in half-lengths of
+    // the edge (dissertation Eqs. 7.8 and 7.9). For beta >= 1 it has radius
+    // beta and sits beta - 1 beyond the midpoint, on the far side from the
+    // nearer endpoint; for beta < 1 it has radius 1 / beta, passes through
+    // both endpoints, and sits away from the edge.
+    if (this->beta >= 1)
+    {
+      radius = this->beta;
+      offset = this->beta - 1;
+    }
+    else
+    {
+      radius = 1 / this->beta;
+      offset = radius * root(1 - power(this->beta));
+    }
+    invRadius = 1 / radius;
   }
 
   T margin(const Edge<T> &e, const T *r) const { return profileMargin(e, r); }
@@ -230,7 +250,7 @@ private:
       rDotQ += offset * (e.q[d] - e.p[d]);
       fromP2 += offset * offset;
     }
-    const T t = rDotQ / e.len2;
+    const T t = rDotQ * e.invLen2;
     const T away2 = std::max(T(0), fromP2 - (t * rDotQ));
 
     // How far r projects from the midpoint, in half-lengths of the edge; the
@@ -241,27 +261,21 @@ private:
       const T beyond2 = (u - 1) * (u - 1) * e.radius2;
       return away2 + beyond2;
     }
-    const T halfWidth = profile(u);
-    return away2 - (halfWidth * halfWidth * e.radius2);
+    return away2 - (halfWidth2(u) * e.radius2);
   }
 
-  // The region's half-width at u, in half-lengths of the edge (dissertation
-  // Eqs. 7.8 and 7.9), written as r (1 - (x / r)^p)^(1 / p) so that large p
-  // can't overflow and p = infinity needs no special case
-  [[nodiscard]] T profile(T u) const
+  // The square of the region's half-width at u, in half-lengths of the edge,
+  // written as radius (1 - (x / radius)^p)^(1 / p) so that large p can't
+  // overflow and p = infinity needs no special case
+  [[nodiscard]] T halfWidth2(T u) const
   {
     if (beta >= 1)
     {
-      // A p-ball of radius beta centered beta - 1 beyond the midpoint, on the
-      // far side from the nearer endpoint
-      const T fromCenter = u + beta - 1;
-      return beta * root(1 - power(fromCenter / beta));
+      return radius * radius * rootSquared(1 - power((u + offset) * invRadius));
     }
-    // A p-ball of radius 1 / beta through both endpoints, centered away from
-    // the edge; the region is what lies between the edge and its far side
-    const T radius = 1 / beta;
-    const T center = radius * root(1 - power(beta));
-    return std::max(T(0), (radius * root(1 - power(u / radius))) - center);
+    // The region is what lies between the edge and the ball's far side
+    const T halfWidth = (radius * root(1 - power(u * invRadius))) - offset;
+    return halfWidth > 0 ? halfWidth * halfWidth : 0;
   }
 
   // x to the p, and the p-th root of a value that rounding may push just below
@@ -272,6 +286,16 @@ private:
     x = std::max(T(0), x);
     return p == 2 ? std::sqrt(x) : std::pow(x, 1 / p);
   }
+  // The square of root(x), without a square root when p = 2
+  [[nodiscard]] T rootSquared(T x) const
+  {
+    x = std::max(T(0), x);
+    return p == 2 ? x : std::pow(x, 2 / p);
+  }
+
+  T radius = 0;
+  T invRadius = 0;
+  T offset = 0;
 };
 
 // How close to zero, relative to the edge's squared length, a margin must be
