@@ -331,11 +331,12 @@ bool regionIsEmpty(const Test &test, const Edge<T> &edge,
 }
 
 // Strict pruning: each candidate edge is tested against all of i's other
-// candidates
+// candidates, and also against the other endpoint's candidates when given
 template <typename T, typename Test>
 std::vector<int64_t> pruneStrict(const Test &test, const Points<T> &points,
                                  int64_t i, const int64_t *candidates,
-                                 int64_t numCandidates)
+                                 int64_t numCandidates,
+                                 const Adjacency *others = nullptr)
 {
   std::vector<int64_t> kept;
   for (int64_t k = 0; k < numCandidates; k++)
@@ -350,8 +351,12 @@ std::vector<int64_t> pruneStrict(const Test &test, const Points<T> &points,
     {
       continue;
     }
+    // A candidate row never holds its own point, and regionIsEmpty skips i
     if (!Test::prunes ||
-        regionIsEmpty(test, edge, points, i, k, candidates, numCandidates))
+        (regionIsEmpty(test, edge, points, i, k, candidates, numCandidates) &&
+         (others == nullptr ||
+          regionIsEmpty(test, edge, points, i, -1, others->begin(j),
+                        others->size(j)))))
     {
       kept.push_back(j);
     }
@@ -403,8 +408,14 @@ std::vector<int64_t> pruneRelaxed(const Test &test, const Points<T> &points,
 // other.
 template <typename T, typename Test>
 Adjacency prune(const Test &test, const Points<T> &points,
-                const Adjacency *candidates, bool relaxed)
+                const Adjacency *candidates, bool relaxed,
+                bool bothEndpoints = false)
 {
+  // Each point tests its edges against its own candidates and the graph keeps
+  // an edge if either endpoint's test passes (Correa & Lindstrom's symmetric
+  // graph). bothEndpoints also tests each strict edge against the other
+  // endpoint's candidates, which brings the graph closer to the exact one.
+  const Adjacency *others = bothEndpoints && !relaxed ? candidates : nullptr;
   std::vector<int64_t> everyPoint;
   if (!candidates)
   {
@@ -422,7 +433,7 @@ Adjacency prune(const Test &test, const Points<T> &points,
     const int64_t *list = candidates ? candidates->begin(i) : everyPoint.data();
     const int64_t size = candidates ? candidates->size(i) : points.count;
     kept[i] = relaxed ? pruneRelaxed(test, points, i, list, size)
-                      : pruneStrict(test, points, i, list, size);
+                      : pruneStrict(test, points, i, list, size, others);
   }
   return symmetrize(kept);
 }
