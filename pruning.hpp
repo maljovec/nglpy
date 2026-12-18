@@ -211,38 +211,27 @@ struct BetaSkeleton
   {
   }
 
-  T margin(const Edge<T> &e, const T *r) const
-  {
-    if (p != 2)
-    {
-      return profileMargin(e, r);
-    }
-    if (beta < 1.0)
-    {
-      return circleMargin(e, r);
-    }
-    return luneMargin(e, r);
-  }
+  T margin(const Edge<T> &e, const T *r) const { return profileMargin(e, r); }
 
 private:
-  // The region of any p, reduced to one dimension as in dissertation section
-  // 7.3.1: it is symmetric around the edge, so compare r's L2 distance from
-  // the edge with the region's half-width where r projects onto the edge. The
-  // margin is in squared lengths, like the others.
+  // The region, reduced to one dimension as in dissertation section 7.3.1: it
+  // is symmetric around the edge, so compare r's L2 distance from the edge
+  // with the region's half-width where r projects onto the edge. The margin is
+  // in squared lengths, so the boundary tolerance scales with the edge.
   T profileMargin(const Edge<T> &e, const T *r) const
   {
+    // One pass gives where r projects onto the edge and, by Pythagoras, how far
+    // r lies from it
     T rDotQ = 0;
+    T fromP2 = 0;
     for (int64_t d = 0; d < e.dims; d++)
     {
-      rDotQ += (r[d] - e.p[d]) * (e.q[d] - e.p[d]);
+      const T offset = r[d] - e.p[d];
+      rDotQ += offset * (e.q[d] - e.p[d]);
+      fromP2 += offset * offset;
     }
     const T t = rDotQ / e.len2;
-    T away2 = 0;
-    for (int64_t d = 0; d < e.dims; d++)
-    {
-      const T projection = e.along(t, d);
-      away2 += (r[d] - projection) * (r[d] - projection);
-    }
+    const T away2 = std::max(T(0), fromP2 - (t * rDotQ));
 
     // How far r projects from the midpoint, in half-lengths of the edge; the
     // region lies strictly between the endpoints for every beta and p
@@ -266,69 +255,22 @@ private:
       // A p-ball of radius beta centered beta - 1 beyond the midpoint, on the
       // far side from the nearer endpoint
       const T fromCenter = u + beta - 1;
-      return beta * root(1 - std::pow(fromCenter / beta, p));
+      return beta * root(1 - power(fromCenter / beta));
     }
     // A p-ball of radius 1 / beta through both endpoints, centered away from
     // the edge; the region is what lies between the edge and its far side
     const T radius = 1 / beta;
-    const T center = radius * root(1 - std::pow(beta, p));
-    return std::max(T(0),
-                    (radius * root(1 - std::pow(u / radius, p))) - center);
+    const T center = radius * root(1 - power(beta));
+    return std::max(T(0), (radius * root(1 - power(u / radius))) - center);
   }
 
-  // The p-th root, of a value that rounding may push just below zero
-  [[nodiscard]] T root(T x) const { return std::pow(std::max(T(0), x), 1 / p); }
-
-  // For beta < 1 the region is the intersection of two large circles through
-  // p and q, so measure r against the circle on r's side of the edge
-  T circleMargin(const Edge<T> &e, const T *r) const
+  // x to the p, and the p-th root of a value that rounding may push just below
+  // zero; p = 2, the usual case, skips the much slower std::pow
+  [[nodiscard]] T power(T x) const { return p == 2 ? x * x : std::pow(x, p); }
+  [[nodiscard]] T root(T x) const
   {
-    T r2 = e.radius2 / (beta * beta);
-    T delta = std::sqrt(r2 - e.radius2);
-
-    T rDotQ = 0;
-    T qDotQ = 0;
-    for (int64_t d = 0; d < e.dims; d++)
-    {
-      rDotQ += (r[d] - e.p[d]) * (e.q[d] - e.p[d]);
-      qDotQ += (e.q[d] - e.p[d]) * (e.q[d] - e.p[d]);
-    }
-    T t = rDotQ / qDotQ;
-
-    // Split r's offset from p into a part along the edge and a part away
-    // from it
-    constexpr T half = 0.5;
-    T toProjection2 = 0;
-    T alongFromMid2 = 0;
-    for (int64_t d = 0; d < e.dims; d++)
-    {
-      T projection = e.along(t, d);
-      T midpoint = e.along(half, d);
-      toProjection2 += (r[d] - projection) * (r[d] - projection);
-      alongFromMid2 += (projection - midpoint) * (projection - midpoint);
-    }
-    T away = std::sqrt(toProjection2) + delta;
-    T distance2ToCenter = alongFromMid2 + (away * away);
-    return distance2ToCenter - r2;
-  }
-
-  // For beta >= 1 the region is the intersection of two circles centered on
-  // the edge
-  T luneMargin(const Edge<T> &e, const T *r) const
-  {
-    T r2 = e.radius2 * beta * beta;
-    // The two circles are centered beta / 2 of the way in from each end
-    const T inset = beta / 2;
-    T d1 = 0;
-    T d2 = 0;
-    for (int64_t d = 0; d < e.dims; d++)
-    {
-      T c1 = e.along(inset, d);
-      T c2 = e.along(1 - inset, d);
-      d1 += (r[d] - c1) * (r[d] - c1);
-      d2 += (r[d] - c2) * (r[d] - c2);
-    }
-    return std::max(d2 - r2, d1 - r2);
+    x = std::max(T(0), x);
+    return p == 2 ? std::sqrt(x) : std::pow(x, 1 / p);
   }
 };
 

@@ -81,9 +81,9 @@ def test_rotating_the_data_keeps_the_graph(p, relaxed):
 
 @pytest.mark.parametrize("beta", [0.5, 1, 2])
 @pytest.mark.parametrize("relaxed", [False, True], ids=["strict", "relaxed"])
-def test_p_near_two_matches_the_classic_skeleton(beta, relaxed):
-    # p = 2 keeps the classic region tests; just off 2, the general profile
-    # takes over and must agree with them
+def test_p_near_two_matches_p_two(beta, relaxed):
+    # p = 2 computes powers and roots with x * x and sqrt; just off 2 they go
+    # through std::pow, and the graphs must agree
     X = np.random.default_rng(1).uniform(size=(200, 3))
 
     def edges(p):
