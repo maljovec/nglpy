@@ -46,7 +46,7 @@ repos:
         name: ty
         entry: ty check
         language: python
-        additional_dependencies: [ty==1.4.0, numpy, scipy, scikit-learn, pytest]
+        additional_dependencies: [ty==1.4.0, numpy, scipy, scikit-learn, samply, pytest]
         types_or: [python, pyi]
         pass_filenames: false
         require_serial: true

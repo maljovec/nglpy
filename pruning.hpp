@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -434,6 +435,103 @@ Adjacency prune(const Test &test, const Points<T> &points,
     const int64_t size = candidates ? candidates->size(i) : points.count;
     kept[i] = relaxed ? pruneRelaxed(test, points, i, list, size)
                       : pruneStrict(test, points, i, list, size, others);
+  }
+  return symmetrize(kept);
+}
+
+// Cone graphs (dissertation sections 7.2 and 7.3.2) split the space around
+// each point into cones, one per unit axis, and keep up to perCone of the
+// point's candidates in each: the nearest for a Yao graph, or those whose
+// projection onto the cone's axis is shortest for a Theta graph. A candidate
+// belongs to the cone whose axis is closest to it in angle, ties going to the
+// lower axis.
+template <typename T>
+std::vector<int64_t> selectInCones(const Points<T> &points, int64_t i,
+                                   const int64_t *candidates,
+                                   int64_t numCandidates, const T *axes,
+                                   int64_t numAxes, int64_t perCone, bool theta)
+{
+  // (cone, key, candidate), sorted so each cone's best come first and ties
+  // go to the lower index
+  std::vector<std::tuple<int64_t, T, int64_t>> ranked;
+  ranked.reserve(numCandidates);
+  std::vector<T> offset(points.dims);
+  for (int64_t k = 0; k < numCandidates; k++)
+  {
+    const int64_t j = candidates[k];
+    T len2 = 0;
+    for (int64_t d = 0; d < points.dims; d++)
+    {
+      offset[d] = points[j][d] - points[i][d];
+      len2 += offset[d] * offset[d];
+    }
+    // As in the empty region graphs, coincident points are never connected
+    if (j == i || len2 == 0)
+    {
+      continue;
+    }
+    int64_t cone = 0;
+    T best = -std::numeric_limits<T>::infinity();
+    for (int64_t a = 0; a < numAxes; a++)
+    {
+      T along = 0;
+      for (int64_t d = 0; d < points.dims; d++)
+      {
+        along += offset[d] * axes[(a * points.dims) + d];
+      }
+      if (along > best)
+      {
+        best = along;
+        cone = a;
+      }
+    }
+    ranked.emplace_back(cone, theta ? best : len2, j);
+  }
+  std::sort(ranked.begin(), ranked.end());
+
+  std::vector<int64_t> kept;
+  int64_t current = -1;
+  int64_t taken = 0;
+  for (const auto &[cone, key, neighbor] : ranked)
+  {
+    if (cone != current)
+    {
+      current = cone;
+      taken = 0;
+    }
+    if (taken < perCone)
+    {
+      kept.push_back(neighbor);
+      taken++;
+    }
+  }
+  return kept;
+}
+
+// Builds a cone graph from every point's candidates, or from every point when
+// there are none, and returns the symmetric graph
+template <typename T>
+Adjacency coneGraph(const Points<T> &points, const Adjacency *candidates,
+                    const T *axes, int64_t numAxes, int64_t perCone, bool theta)
+{
+  std::vector<int64_t> everyPoint;
+  if (!candidates)
+  {
+    for (int64_t i = 0; i < points.count; i++)
+    {
+      everyPoint.push_back(i);
+    }
+  }
+
+  std::vector<std::vector<int64_t>> kept(points.count);
+
+#pragma omp parallel for schedule(dynamic, pointsPerChunk)
+  for (int64_t i = 0; i < points.count; i++)
+  {
+    const int64_t *list = candidates ? candidates->begin(i) : everyPoint.data();
+    const int64_t size = candidates ? candidates->size(i) : points.count;
+    kept[i] =
+        selectInCones(points, i, list, size, axes, numAxes, perCone, theta);
   }
   return symmetrize(kept);
 }
