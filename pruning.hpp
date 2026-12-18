@@ -191,7 +191,10 @@ struct KeepAll
 {
   static constexpr bool prunes = false;
   static constexpr bool openRegion = false;
+  // Never called, since prunes is false; the pruning templates need it to exist
+  // GCOVR_EXCL_START
   T margin(const Edge<T> & /*edge*/, const T * /*r*/) const { return 1; }
+  // GCOVR_EXCL_STOP
 };
 
 // The lune-based beta-skeleton: beta = 1 is the Gabriel graph and beta = 2
@@ -352,14 +355,13 @@ std::vector<int64_t> pruneStrict(const Test &test, const Points<T> &points,
     {
       continue;
     }
-    bool keep = !Test::prunes || regionIsEmpty(test, edge, points, i, k,
-                                               candidates, numCandidates);
-    if constexpr (BothEndpoints)
-    {
-      // A candidate row never holds its own point, and regionIsEmpty skips i
-      keep = keep && regionIsEmpty(test, edge, points, i, -1, others->begin(j),
-                                   others->size(j));
-    }
+    // A candidate row never holds its own point, and regionIsEmpty skips i;
+    // without BothEndpoints the second test compiles away
+    const bool keep =
+        (!Test::prunes ||
+         regionIsEmpty(test, edge, points, i, k, candidates, numCandidates)) &&
+        (!BothEndpoints || regionIsEmpty(test, edge, points, i, -1,
+                                         others->begin(j), others->size(j)));
     if (keep)
     {
       kept.push_back(j);
@@ -436,10 +438,18 @@ Adjacency prune(const Test &test, const Points<T> &points,
   {
     const int64_t *list = candidates ? candidates->begin(i) : everyPoint.data();
     const int64_t size = candidates ? candidates->size(i) : points.count;
-    kept[i] = relaxed ? pruneRelaxed(test, points, i, list, size)
-              : againstOthers
-                  ? pruneStrict<true>(test, points, i, list, size, candidates)
-                  : pruneStrict<false>(test, points, i, list, size, candidates);
+    if (relaxed)
+    {
+      kept[i] = pruneRelaxed(test, points, i, list, size);
+    }
+    else if (againstOthers)
+    {
+      kept[i] = pruneStrict<true>(test, points, i, list, size, candidates);
+    }
+    else
+    {
+      kept[i] = pruneStrict<false>(test, points, i, list, size, candidates);
+    }
   }
   return symmetrize(kept);
 }
