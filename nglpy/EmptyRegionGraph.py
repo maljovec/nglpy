@@ -5,6 +5,7 @@ Neighborhood Graph Library (NGL) originally developed by Carlos
 Correa.
 """
 
+import math
 from typing import SupportsInt, overload
 
 from numpy.typing import ArrayLike
@@ -111,6 +112,8 @@ class EmptyRegionGraph(nglGraph):
         self.max_neighbors = max_neighbors
         self.relaxed = relaxed
         self.open_regions = open_regions
+        if not (math.isfinite(beta) and beta > 0):
+            raise ValueError(f"beta must be a positive, finite number, got {beta}")
         self.beta = beta
         self.p = p
         self.n_jobs = n_jobs
