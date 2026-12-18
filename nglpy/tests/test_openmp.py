@@ -6,10 +6,9 @@ serial and this trivially holds)
 import os
 import subprocess
 import sys
-import tempfile
-import unittest
 
 import numpy as np
+import pytest
 
 BUILD_GRAPHS = """
 import sys
@@ -31,6 +30,13 @@ graphs["complete"] = graph.edges()
 np.savez(sys.argv[1], **graphs)
 """
 
+# The graphs BUILD_GRAPHS saves
+NAMES = [
+    f"relaxed={relaxed},beta={beta}"
+    for relaxed in (False, True)
+    for beta in (0.8, 1.0, 1.5)
+] + ["complete"]
+
 
 def build_graphs(num_threads, path):
     env = dict(os.environ, OMP_NUM_THREADS=str(num_threads))
@@ -39,21 +45,24 @@ def build_graphs(num_threads, path):
         return {name: graphs[name] for name in graphs.files}
 
 
-class TestOpenMP(unittest.TestCase):
-    """Class for testing parallel pruning"""
-
-    def test_threads_match_serial(self):
-        """Graphs built on 4 threads equal graphs built on 1"""
-        with tempfile.TemporaryDirectory() as tmp:
-            serial = build_graphs(1, os.path.join(tmp, "serial.npz"))
-            parallel = build_graphs(4, os.path.join(tmp, "parallel.npz"))
-
-        self.assertEqual(serial.keys(), parallel.keys())
-        for name in serial:
-            with self.subTest(name):
-                self.assertGreater(len(serial[name]), 0)
-                np.testing.assert_array_equal(parallel[name], serial[name])
+@pytest.fixture(scope="module")
+def graphs(tmp_path_factory):
+    """Graphs built on 1 thread and on 4, built once for every test"""
+    tmp = tmp_path_factory.mktemp("openmp")
+    serial = build_graphs(1, str(tmp / "serial.npz"))
+    parallel = build_graphs(4, str(tmp / "parallel.npz"))
+    return serial, parallel
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_threads_build_the_same_graphs(graphs):
+    serial, parallel = graphs
+    assert serial.keys() == parallel.keys()
+    assert sorted(serial) == sorted(NAMES)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_threads_match_serial(graphs, name):
+    """Graphs built on 4 threads equal graphs built on 1"""
+    serial, parallel = graphs
+    assert len(serial[name]) > 0
+    np.testing.assert_array_equal(parallel[name], serial[name])

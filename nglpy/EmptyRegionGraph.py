@@ -5,6 +5,7 @@ Neighborhood Graph Library (NGL) originally developed by Carlos
 Correa.
 """
 
+import math
 from typing import SupportsInt, overload
 
 from numpy.typing import ArrayLike
@@ -24,8 +25,10 @@ class EmptyRegionGraph(nglGraph):
         *,
         max_neighbors: int = -1,
         relaxed: bool = False,
+        open_regions: bool = False,
         beta: float = 1,
         p: float = 2.0,
+        n_jobs: int | None = -1,
         **kwargs: object,
     ) -> None:
         """
@@ -41,20 +44,29 @@ class EmptyRegionGraph(nglGraph):
         Parameters
         ----------
         max_neighbors : int
-            The maximum number of neighbors any one point can have. This is an
-            efficiency heuristic that will limit the underlying k-nearest
-            neighbor searching algorithm to only return max_neighbors edges per
-            point which will then be pruned using the empty region criteria.
-            This can cause a large speed-up over a full brute force edge search
-            while having often little effect on the actual graph returned.
-            Oftentimes, limiting the size of the empty region graph in this way
-            is a benefit not a detriment for desired graph qualities.
+            How many nearest neighbors of each point become candidate edges
+            before pruning; it is not a cap on a point's final number of
+            neighbors. A pair is a candidate if either point is among the
+            other's max_neighbors nearest neighbors, and edges are kept
+            symmetrically, so a point can end up with more neighbors than
+            this. The default of -1, any value of 0 or less, or a value of at
+            least the number of points minus one makes every pair a candidate
+            and gives the exact graph. Smaller values build much faster, but a
+            pair that is never a candidate can't become an edge, so too small
+            a value drops edges of the exact graph, especially in higher
+            dimensions.
         relaxed : bool
             Determines whether the relaxed graph (as determined by Correa and
             Lindstrom's algorithm) should be computed. A relaxed edge
             satisifies the empty region criteria from the perspective of one
             endpoint, whereas a strict edge satisfies this criteria from the
             perspective of both endpoints.
+        open_regions : bool
+            Whether a point exactly on the boundary of an edge's empty region
+            leaves the edge in place. By default (False) the region is closed
+            and such a point blocks the edge, so a square keeps neither of its
+            diagonals and edges never cross. True makes the region open, as in
+            Correa and Lindstrom (2011), so a square keeps both diagonals.
         beta : float
             A positive value working in conjunction with the p value to specify
             the size and shape of the empty region required around a valid
@@ -67,17 +79,22 @@ class EmptyRegionGraph(nglGraph):
             For an interactive example of how these values interact, see:
             http://www.cs.utah.edu/~maljovec/bpSkeleton.html
         p : float
-            A positive value working in conjunction with the beta value to
-            specify the shape and size of the empty region required around a
-            valid edge. Thsi value specifies the Lp-norm to use for generating
-            the empty regions. Roughly, beta is a size parameter and p is a
-            shape parameter. For p values less than one, beta is inversely
-            proportional to the size of the empty region, and for p values
-            greater than one, beta is directly proportional to the size of the
-            empty region. When p is one, the beta parameter is irrelevant.
+            The norm of the balls whose intersection is the empty region,
+            setting its shape while beta sets its size: 2 (the default) is the
+            classic beta-skeleton, 1 gives a diamond, and ``math.inf`` a box.
+            Any positive value works. The shape is measured around the edge, so
+            rotating the data doesn't change the graph. For p values less than
+            one, beta is inversely proportional to the size of the empty
+            region, and for p values greater than one, beta is directly
+            proportional to it. When p is one, beta is irrelevant.
 
             For an interactive example of how these values interact, see:
             http://www.cs.utah.edu/~maljovec/bpSkeleton.html
+        n_jobs : int or None
+            The number of parallel jobs scikit-learn uses for the k-nearest
+            neighbor search when max_neighbors limits the candidates. The
+            default of -1 uses every core; pass 1 (or another small number)
+            when you already run several graph builds in parallel.
 
         kwargs
             Forward-compatible catch-all dictionary that will allow us to throw
@@ -94,8 +111,14 @@ class EmptyRegionGraph(nglGraph):
 
         self.max_neighbors = max_neighbors
         self.relaxed = relaxed
+        self.open_regions = open_regions
+        if not (math.isfinite(beta) and beta > 0):
+            raise ValueError(f"beta must be a positive, finite number, got {beta}")
         self.beta = beta
+        if not p > 0:
+            raise ValueError(f"p must be a positive number, got {p}")
         self.p = p
+        self.n_jobs = n_jobs
 
     def build(self, X: ArrayLike) -> None:
         X = utils.as_points(X)
@@ -109,14 +132,16 @@ class EmptyRegionGraph(nglGraph):
             # python for a fully connected graph
             edges = utils.as_edges([])
         else:
-            edges = utils._knn_pairs(X, max_neighbors)
+            edges = utils._knn_pairs(X, max_neighbors, n_jobs=self.n_jobs)
 
         if self.relaxed:
             graph = "relaxed beta skeleton"
         else:
             graph = "beta skeleton"
 
-        self._build(X, graph, self.beta, edges)
+        self._build(
+            X, graph, self.beta, edges, open_regions=self.open_regions, p=self.p
+        )
 
     @overload
     def neighbors(self, idx: None = None) -> dict[int, tuple[int, ...]]: ...

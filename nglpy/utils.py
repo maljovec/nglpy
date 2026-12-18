@@ -55,10 +55,14 @@ def as_points(X: ArrayLike) -> NDArray[np.float64]:
 
     """
     X = np.ascontiguousarray(X, dtype=np.float64)
-    if X.size == 0:
-        X = X.reshape(len(X), 0)
+    # An empty list has no rows to say how many dimensions it has
+    if X.ndim == 1 and X.size == 0:
+        X = X.reshape(0, 0)
     if X.ndim != 2:
         raise ValueError(f"X must be two-dimensional, got shape {X.shape}")
+    # NaN never lies inside a region, so it would connect to every point
+    if not np.isfinite(X).all():
+        raise ValueError("X must not contain NaN or infinite values")
     return X
 
 
@@ -69,14 +73,23 @@ def as_edges(edges: ArrayLike) -> NDArray[np.int64]:
     Parameters
     ----------
     edges : array_like
-      A sequence of (i, j) index pairs.
+      A sequence of (i, j) integer index pairs, or an empty sequence.
 
     Returns
     -------
     numpy.ndarray
 
     """
-    return np.ascontiguousarray(np.asarray(edges, dtype=np.int64).reshape(-1, 2))
+    edges = np.asarray(edges)
+    if edges.size == 0:
+        return np.empty((0, 2), dtype=np.int64)
+    if edges.ndim != 2 or edges.shape[1] != 2:
+        raise ValueError(
+            f"edges must be an (E, 2) array of index pairs, got shape {edges.shape}"
+        )
+    if not np.issubdtype(edges.dtype, np.integer):
+        raise ValueError(f"edges must hold integer indices, got {edges.dtype}")
+    return np.ascontiguousarray(edges, dtype=np.int64)
 
 
 def unique_edges(edges: NDArray[np.int64]) -> NDArray[np.int64]:
@@ -105,7 +118,9 @@ def unique_edges(edges: NDArray[np.int64]) -> NDArray[np.int64]:
     return as_edges(edges[np.sort(first)])
 
 
-def knn_edges(X: NDArray[np.floating], k: int) -> NDArray[np.int64]:
+def knn_edges(
+    X: NDArray[np.floating], k: int, n_jobs: int | None = -1
+) -> NDArray[np.int64]:
     """
     Returns the k-nearest-neighbor edges that graph pruning starts from,
     without self loops or repeated undirected edges.
@@ -117,23 +132,28 @@ def knn_edges(X: NDArray[np.floating], k: int) -> NDArray[np.int64]:
     k : int
       The number of neighbors to find for each point, not counting the point
       itself.
+    n_jobs : int or None
+      The number of parallel jobs for scikit-learn's search; -1, the default,
+      uses every core.
 
     Returns
     -------
     numpy.ndarray
 
     """
-    edges = _knn_pairs(X, k)
+    edges = _knn_pairs(X, k, n_jobs=n_jobs)
     return unique_edges(edges[edges[:, 0] != edges[:, 1]])
 
 
-def _knn_pairs(X: NDArray[np.floating], k: int) -> NDArray[np.int64]:
+def _knn_pairs(
+    X: NDArray[np.floating], k: int, n_jobs: int | None = -1
+) -> NDArray[np.int64]:
     """
     Returns each point paired with each of its k nearest neighbors and with
     itself, repeats included; the C++ build drops self loops and repeats.
     """
     # Each point comes back as its own nearest neighbor, so ask for one more
-    knn = sklearn.neighbors.NearestNeighbors(n_neighbors=k + 1)
+    knn = sklearn.neighbors.NearestNeighbors(n_neighbors=k + 1, n_jobs=n_jobs)
     knn.fit(X)
     neighbors = knn.kneighbors(X, return_distance=False)
     sources = np.repeat(np.arange(len(X)), neighbors.shape[1])

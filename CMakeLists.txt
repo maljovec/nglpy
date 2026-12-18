@@ -14,6 +14,18 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(_ngl PRIVATE -ffp-contract=off)
 endif()
 
+# Instrument the extension so tox -e cpp-coverage can measure which C++ lines
+# the tests run; unoptimized, so every line maps to code
+option(NGLPY_COVERAGE "Build the extension with C++ coverage instrumentation"
+       OFF)
+if(NGLPY_COVERAGE)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    message(FATAL_ERROR "NGLPY_COVERAGE needs GCC or Clang")
+  endif()
+  target_compile_options(_ngl PRIVATE --coverage -O0)
+  target_link_options(_ngl PRIVATE --coverage)
+endif()
+
 # Prune points in parallel where OpenMP is available; otherwise (e.g., Apple
 # clang without libomp) the pragmas are ignored and pruning runs serially.
 # Off by default on Windows, where the wheel would need vcomp140.dll, which

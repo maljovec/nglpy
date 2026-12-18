@@ -34,6 +34,13 @@ dependencies = [
 	"scikit-learn",
 ]
 
+[project.optional-dependencies]
+# What Read the Docs and tox -e docs install to build the documentation
+docs = [
+    "sphinx>=8",
+    "sphinx-rtd-theme>=3.1",
+]
+
 [project.urls]
 Documentation = "https://nglpy.readthedocs.io/en/latest/"
 Source = "https://github.com/maljovec/nglpy"
@@ -88,5 +95,3 @@ python-version = "3.11"
 
 [tool.ty.src]
 include = ["nglpy"]
-# The tests are not annotated yet
-exclude = ["nglpy/tests"]

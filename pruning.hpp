@@ -39,7 +39,8 @@ struct Points
 
 // Compressed sparse rows: the neighbors of point i are
 // indices[offsets[i]] up to (not including) indices[offsets[i + 1]]
-struct Adjacency
+// gcov counts the implicit copy constructor, which nothing calls, on this line
+struct Adjacency // GCOVR_EXCL_LINE
 {
   std::vector<int64_t> offsets;
   std::vector<int64_t> indices;
@@ -167,9 +168,13 @@ struct Edge
   int64_t dims;
   T len2;
   T radius2;
+  // 1 / len2, so the region tests, which run many times per edge, multiply
+  // instead of divide
+  T invLen2;
 
   Edge(const T *p, const T *q, int64_t dims)
-      : p(p), q(q), dims(dims), len2(distance2(p, q, dims)), radius2(len2 / 4)
+      : p(p), q(q), dims(dims), len2(distance2(p, q, dims)), radius2(len2 / 4),
+        invLen2(1 / len2)
   {
   }
 
@@ -185,6 +190,7 @@ template <typename T>
 struct KeepAll
 {
   static constexpr bool prunes = false;
+  static constexpr bool openRegion = false;
   T margin(const Edge<T> & /*edge*/, const T * /*r*/) const { return 1; }
 };
 
@@ -195,72 +201,100 @@ struct BetaSkeleton
 {
   static constexpr bool prunes = true;
   T beta;
+  // Whether points exactly on the region's boundary leave the edge in place
+  // (open, as in Correa & Lindstrom 2011) or block it (closed, the default)
+  bool openRegion;
+  // The norm of the balls whose intersection is the region (dissertation
+  // section 7.1); p = 2 is the classic beta-skeleton
+  T p;
+  // The p-ball whose cross section bounds the region, set by the constructor
+  T radius = 0;
+  T invRadius = 0;
+  T offset = 0;
 
   // NGL stored beta as a float, and the graphs depend on that rounding
-  explicit BetaSkeleton(T beta) : beta(static_cast<T>(static_cast<float>(beta)))
+  explicit BetaSkeleton(T beta, bool openRegion = false, T p = 2)
+      : beta(static_cast<T>(static_cast<float>(beta))), openRegion(openRegion),
+        p(p)
   {
+    // The p-ball whose cross section bounds the region, in half-lengths of
+    // the edge (dissertation Eqs. 7.8 and 7.9). For beta >= 1 it has radius
+    // beta and sits beta - 1 beyond the midpoint, on the far side from the
+    // nearer endpoint; for beta < 1 it has radius 1 / beta, passes through
+    // both endpoints, and sits away from the edge.
+    if (this->beta >= 1)
+    {
+      radius = this->beta;
+      offset = this->beta - 1;
+    }
+    else
+    {
+      radius = 1 / this->beta;
+      offset = radius * root(1 - power(this->beta));
+    }
+    invRadius = 1 / radius;
   }
 
-  T margin(const Edge<T> &e, const T *r) const
-  {
-    if (beta < 1.0)
-    {
-      return circleMargin(e, r);
-    }
-    return luneMargin(e, r);
-  }
+  T margin(const Edge<T> &e, const T *r) const { return profileMargin(e, r); }
 
 private:
-  // For beta < 1 the region is the intersection of two large circles through
-  // p and q, so measure r against the circle on r's side of the edge
-  T circleMargin(const Edge<T> &e, const T *r) const
+  // The region, reduced to one dimension as in dissertation section 7.3.1: it
+  // is symmetric around the edge, so compare r's L2 distance from the edge
+  // with the region's half-width where r projects onto the edge. The margin is
+  // in squared lengths, so the boundary tolerance scales with the edge.
+  T profileMargin(const Edge<T> &e, const T *r) const
   {
-    T r2 = e.radius2 / (beta * beta);
-    T delta = std::sqrt(r2 - e.radius2);
-
+    // One pass gives where r projects onto the edge and, by Pythagoras, how far
+    // r lies from it
     T rDotQ = 0;
-    T qDotQ = 0;
+    T fromP2 = 0;
     for (int64_t d = 0; d < e.dims; d++)
     {
-      rDotQ += (r[d] - e.p[d]) * (e.q[d] - e.p[d]);
-      qDotQ += (e.q[d] - e.p[d]) * (e.q[d] - e.p[d]);
+      const T offset = r[d] - e.p[d];
+      rDotQ += offset * (e.q[d] - e.p[d]);
+      fromP2 += offset * offset;
     }
-    T t = rDotQ / qDotQ;
+    const T t = rDotQ * e.invLen2;
+    const T away2 = std::max(T(0), fromP2 - (t * rDotQ));
 
-    // Split r's offset from p into a part along the edge and a part away
-    // from it
-    constexpr T half = 0.5;
-    T toProjection2 = 0;
-    T alongFromMid2 = 0;
-    for (int64_t d = 0; d < e.dims; d++)
+    // How far r projects from the midpoint, in half-lengths of the edge; the
+    // region lies strictly between the endpoints for every beta and p
+    const T u = std::abs((2 * t) - 1);
+    if (u >= 1)
     {
-      T projection = e.along(t, d);
-      T midpoint = e.along(half, d);
-      toProjection2 += (r[d] - projection) * (r[d] - projection);
-      alongFromMid2 += (projection - midpoint) * (projection - midpoint);
+      const T beyond2 = (u - 1) * (u - 1) * e.radius2;
+      return away2 + beyond2;
     }
-    T away = std::sqrt(toProjection2) + delta;
-    T distance2ToCenter = alongFromMid2 + (away * away);
-    return distance2ToCenter - r2;
+    return away2 - (halfWidth2(u) * e.radius2);
   }
 
-  // For beta >= 1 the region is the intersection of two circles centered on
-  // the edge
-  T luneMargin(const Edge<T> &e, const T *r) const
+  // The square of the region's half-width at u, in half-lengths of the edge,
+  // written as radius (1 - (x / radius)^p)^(1 / p) so that large p can't
+  // overflow and p = infinity needs no special case
+  [[nodiscard]] T halfWidth2(T u) const
   {
-    T r2 = e.radius2 * beta * beta;
-    // The two circles are centered beta / 2 of the way in from each end
-    const T inset = beta / 2;
-    T d1 = 0;
-    T d2 = 0;
-    for (int64_t d = 0; d < e.dims; d++)
+    if (beta >= 1)
     {
-      T c1 = e.along(inset, d);
-      T c2 = e.along(1 - inset, d);
-      d1 += (r[d] - c1) * (r[d] - c1);
-      d2 += (r[d] - c2) * (r[d] - c2);
+      return radius * radius * rootSquared(1 - power((u + offset) * invRadius));
     }
-    return std::max(d2 - r2, d1 - r2);
+    // The region is what lies between the edge and the ball's far side
+    const T halfWidth = (radius * root(1 - power(u * invRadius))) - offset;
+    return halfWidth > 0 ? halfWidth * halfWidth : 0;
+  }
+
+  // x to the p, and the p-th root of a value that rounding may push just below
+  // zero; p = 2, the usual case, skips the much slower std::pow
+  [[nodiscard]] T power(T x) const { return p == 2 ? x * x : std::pow(x, p); }
+  [[nodiscard]] T root(T x) const
+  {
+    x = std::max(T(0), x);
+    return p == 2 ? std::sqrt(x) : std::pow(x, 1 / p);
+  }
+  // The square of root(x), without a square root when p = 2
+  [[nodiscard]] T rootSquared(T x) const
+  {
+    x = std::max(T(0), x);
+    return p == 2 ? x : std::pow(x, 2 / p);
   }
 };
 
@@ -273,7 +307,8 @@ template <typename T>
 constexpr T boundaryTolerance = static_cast<T>(1e-9);
 
 // True when no candidate in blockers lies inside the region of the edge from
-// point i to point j. Points on the boundary block the edge.
+// point i to point j. Points on the boundary block the edge unless the region
+// is open.
 template <typename T, typename Test>
 bool regionIsEmpty(const Test &test, const Edge<T> &edge,
                    const Points<T> &points, int64_t i, int64_t skip,
@@ -286,7 +321,8 @@ bool regionIsEmpty(const Test &test, const Edge<T> &edge,
     {
       continue;
     }
-    if (test.margin(edge, points[blockers[b]]) <= tolerance)
+    const T margin = test.margin(edge, points[blockers[b]]);
+    if (test.openRegion ? margin < -tolerance : margin <= tolerance)
     {
       return false;
     }
