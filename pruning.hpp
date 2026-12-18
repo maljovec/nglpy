@@ -331,12 +331,13 @@ bool regionIsEmpty(const Test &test, const Edge<T> &edge,
 }
 
 // Strict pruning: each candidate edge is tested against all of i's other
-// candidates, and also against the other endpoint's candidates when given
-template <typename T, typename Test>
+// candidates, and with BothEndpoints also against the other endpoint's
+// candidates in others. A compile-time choice, so the usual path compiles
+// exactly as it would without the option.
+template <bool BothEndpoints, typename T, typename Test>
 std::vector<int64_t> pruneStrict(const Test &test, const Points<T> &points,
                                  int64_t i, const int64_t *candidates,
-                                 int64_t numCandidates,
-                                 const Adjacency *others = nullptr)
+                                 int64_t numCandidates, const Adjacency *others)
 {
   std::vector<int64_t> kept;
   for (int64_t k = 0; k < numCandidates; k++)
@@ -351,12 +352,15 @@ std::vector<int64_t> pruneStrict(const Test &test, const Points<T> &points,
     {
       continue;
     }
-    // A candidate row never holds its own point, and regionIsEmpty skips i
-    if (!Test::prunes ||
-        (regionIsEmpty(test, edge, points, i, k, candidates, numCandidates) &&
-         (others == nullptr ||
-          regionIsEmpty(test, edge, points, i, -1, others->begin(j),
-                        others->size(j)))))
+    bool keep = !Test::prunes || regionIsEmpty(test, edge, points, i, k,
+                                               candidates, numCandidates);
+    if constexpr (BothEndpoints)
+    {
+      // A candidate row never holds its own point, and regionIsEmpty skips i
+      keep = keep && regionIsEmpty(test, edge, points, i, -1, others->begin(j),
+                                   others->size(j));
+    }
+    if (keep)
     {
       kept.push_back(j);
     }
@@ -415,7 +419,7 @@ Adjacency prune(const Test &test, const Points<T> &points,
   // an edge if either endpoint's test passes (Correa & Lindstrom's symmetric
   // graph). bothEndpoints also tests each strict edge against the other
   // endpoint's candidates, which brings the graph closer to the exact one.
-  const Adjacency *others = bothEndpoints && !relaxed ? candidates : nullptr;
+  const bool againstOthers = bothEndpoints && !relaxed && candidates != nullptr;
   std::vector<int64_t> everyPoint;
   if (!candidates)
   {
@@ -433,7 +437,9 @@ Adjacency prune(const Test &test, const Points<T> &points,
     const int64_t *list = candidates ? candidates->begin(i) : everyPoint.data();
     const int64_t size = candidates ? candidates->size(i) : points.count;
     kept[i] = relaxed ? pruneRelaxed(test, points, i, list, size)
-                      : pruneStrict(test, points, i, list, size, others);
+              : againstOthers
+                  ? pruneStrict<true>(test, points, i, list, size, candidates)
+                  : pruneStrict<false>(test, points, i, list, size, candidates);
   }
   return symmetrize(kept);
 }
