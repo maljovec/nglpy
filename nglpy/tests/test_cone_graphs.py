@@ -1,6 +1,8 @@
 """Checks the Yao and Theta cone graphs against a brute-force reference written
 from their definitions"""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -76,7 +78,8 @@ def test_cones_keep_more_than_one_point():
     X = np.array([[0.0, 0.0], [1.0, 0.1], [2.0, -0.1], [3.0, 0.2], [4.0, 0.0]])
     axes = [[1.0, 0.0], [-1.0, 0.0]]
     graph = nglpy.ConeGraph(axes=axes, per_cone=3)
-    graph.build(X)
+    with pytest.warns(UserWarning, match="2 cones in 2 dimensions"):
+        graph.build(X)
     assert sorted(graph.neighbors(0)) == [1, 2, 3]
 
 
@@ -165,3 +168,41 @@ def test_the_binding_checks_its_inputs(axes, per_cone, edges, error, message):
         nglGraph()._build_cones(
             np.zeros((3, 2)), axes, per_cone, False, utils.as_edges(edges)
         )
+
+
+@pytest.mark.parametrize("dims", [2, 3, 5])
+def test_cones_default_to_twice_the_dimensions(dims):
+    assert nglpy.ConeGraph().cone_axes(dims).shape == (2 * dims, dims)
+
+
+@pytest.mark.parametrize("cones, warns", [(3, True), (4, False)])
+def test_warns_when_cones_cannot_surround_a_point(cones, warns):
+    graph = nglpy.ConeGraph(cones=cones)
+    if warns:
+        with pytest.warns(UserWarning, match="3 cones in 3 dimensions"):
+            graph.cone_axes(3)
+    else:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            graph.cone_axes(3)
+
+
+def test_seeds_rotate_the_same_evenly_spread_axes():
+    axes = [nglpy.ConeGraph(cones=16, seed=seed).cone_axes(4) for seed in range(3)]
+    # A rotation keeps every angle between axes, so every seed's cones are
+    # the same sizes
+    for other in axes[1:]:
+        np.testing.assert_allclose(other @ other.T, axes[0] @ axes[0].T, atol=1e-12)
+        assert not np.allclose(other, axes[0])
+    np.testing.assert_array_equal(
+        nglpy.ConeGraph(cones=16, seed=1).cone_axes(4), axes[1]
+    )
+
+
+def test_the_spread_axes_are_computed_once_per_configuration():
+    from nglpy.ConeGraph import _spread_axes
+
+    _spread_axes.cache_clear()
+    nglpy.ConeGraph(cones=7, seed=0).cone_axes(3)
+    nglpy.ConeGraph(cones=7, seed=1).cone_axes(3)
+    assert _spread_axes.cache_info().misses == 1

@@ -3,6 +3,8 @@ Cone graphs: Yao and Theta graphs, which split the space around each point
 into cones and keep a few neighbors in each.
 """
 
+import functools
+import warnings
 from typing import Literal, SupportsInt, overload
 
 import numpy as np
@@ -23,7 +25,7 @@ class ConeGraph(nglGraph):
     def __init__(
         self,
         *,
-        cones: int = 8,
+        cones: int | None = None,
         per_cone: int = 1,
         kind: Literal["yao", "theta"] = "yao",
         axes: ArrayLike | None = None,
@@ -39,10 +41,13 @@ class ConeGraph(nglGraph):
 
         Parameters
         ----------
-        cones : int
-            How many cones split the space around each point. Their axes are
-            spread evenly over the unit sphere (a centroidal Voronoi
-            tessellation of it, from samply), and a neighbor belongs to the
+        cones : int, optional
+            How many cones split the space around each point; by default twice
+            the data's number of dimensions. With as many cones as dimensions
+            or fewer, some directions are 90 degrees or more from every axis,
+            so a warning is raised. The axes are spread evenly over the unit
+            sphere (a centroidal Voronoi tessellation of it, from samply), so
+            the cones are nearly the same size, and a neighbor belongs to the
             cone whose axis is closest to it in angle. Ignored when axes are
             given.
         per_cone : int
@@ -54,9 +59,10 @@ class ConeGraph(nglGraph):
             The cones' axes as a (cones, D) array of directions, instead of
             generating them. Each row is scaled to unit length.
         seed : int or None
-            The seed for generating the axes, so the same seed gives the same
-            graph. None picks new axes on every build. Ignored when axes are
-            given.
+            The seed for the axes' orientation: every seed turns the same evenly
+            spread axes by its own random rotation, which keeps the cones'
+            sizes, so the same seed gives the same graph. None picks a new
+            orientation on every build. Ignored when axes are given.
         max_neighbors : int
             How many nearest neighbors of each point are considered before
             the cones choose among them. The default of -1, any value of 0 or
@@ -85,7 +91,7 @@ class ConeGraph(nglGraph):
         if per_cone < 1:
             raise ValueError(f"per_cone must be at least 1, got {per_cone}")
         if axes is None:
-            if cones < 1:
+            if cones is not None and cones < 1:
                 raise ValueError(f"cones must be at least 1, got {cones}")
             self.axes = None
         else:
@@ -116,14 +122,24 @@ class ConeGraph(nglGraph):
                     f"axes have {self.axes.shape[1]} dimensions but the data "
                     f"has {dimensions}"
                 )
-            return self.axes
-        if dimensions < 2:
-            raise ValueError(
-                "generating cone axes needs data with at least 2 dimensions; "
-                "pass axes for other data"
+            axes = self.axes
+        else:
+            if dimensions < 2:
+                raise ValueError(
+                    "generating cone axes needs data with at least 2 "
+                    "dimensions; pass axes for other data"
+                )
+            cones = 2 * dimensions if self.cones is None else self.cones
+            axes = _spread_axes(cones, dimensions) @ _rotation(dimensions, self.seed).T
+        if len(axes) <= dimensions:
+            warnings.warn(
+                f"{len(axes)} cones in {dimensions} dimensions leave some "
+                "directions 90 degrees or more from every axis; use at least "
+                f"{dimensions + 1}",
+                UserWarning,
+                stacklevel=3,
             )
-        axes = strategies.cvt(self.cones, domains.Sphere(dimensions), rng=self.seed)
-        return axes / np.linalg.norm(axes, axis=1, keepdims=True)
+        return axes
 
     def build(self, X: ArrayLike) -> None:
         X = utils.as_points(X)
@@ -166,3 +182,25 @@ class ConeGraph(nglGraph):
             return dict(self.full_graph())
         else:
             return list(super().get_neighbors(int(idx)))
+
+
+@functools.cache
+def _spread_axes(cones: int, dimensions: int) -> NDArray[np.float64]:
+    """Cone axes spread evenly over the unit sphere: a centroidal Voronoi
+    tessellation of it, which makes the cones nearly the same size. It is
+    computed once per process for each count and dimension, since it takes
+    up to a few seconds."""
+    axes = strategies.cvt(cones, domains.Sphere(dimensions), rng=0)
+    axes = axes / np.linalg.norm(axes, axis=1, keepdims=True)
+    axes.setflags(write=False)
+    return axes
+
+
+def _rotation(dimensions: int, seed: int | None) -> NDArray[np.float64]:
+    """A random rotation (or reflection) of the given dimension, uniformly
+    distributed over all of them, from the QR decomposition of a Gaussian
+    matrix with the signs of R's diagonal moved into Q"""
+    q, r = np.linalg.qr(
+        np.random.default_rng(seed).normal(size=(dimensions, dimensions))
+    )
+    return q * np.sign(np.diag(r))
