@@ -113,7 +113,7 @@ def test_unblockable_edges_have_infinite_scale_and_probability_one():
 def test_a_region_without_width_never_blocks():
     # For beta < 1 and p = inf the box through both endpoints leaves no room
     X = np.random.default_rng(5).uniform(size=(30, 2))
-    pairs, scales = built(X, beta=0.5, p=math.inf).blocking_scales()
+    _, scales = built(X, beta=0.5, p=math.inf).blocking_scales()
     assert np.isinf(scales).all()
 
 
