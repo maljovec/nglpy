@@ -89,7 +89,7 @@ target-version = "py311"
 extend-exclude = ["nglpy/_ngl.pyi"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP"]
+select = ["E", "F", "W", "I", "UP", "B"]
 
 [tool.ty.environment]
 python-version = "3.11"

@@ -28,6 +28,8 @@ def test_concurrent_builds_match_serial():
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
         concurrent = list(pool.map(lambda job: build(*job), jobs))
 
-    for (full, edges), (expected_full, expected_edges) in zip(concurrent, serial):
+    for (full, edges), (expected_full, expected_edges) in zip(
+        concurrent, serial, strict=True
+    ):
         assert full == expected_full
         np.testing.assert_array_equal(edges, expected_edges)
