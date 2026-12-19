@@ -27,7 +27,7 @@ class ProbabilisticConeGraph:
     def __init__(
         self,
         *,
-        cones: int = 8,
+        cones: int | None = None,
         per_cone: int = 1,
         kind: Literal["yao", "theta"] = "yao",
         realizations: int = 20,
@@ -107,9 +107,11 @@ class ProbabilisticConeGraph:
             graph._build_cones(X, axes, self.per_cone, self.kind == "theta", candidates)
             found.append(graph.edges())
 
-        edges, counts = np.unique(np.concatenate(found), axis=0, return_counts=True)
+        # Counting edges as single integers is much faster than as rows
+        found = np.concatenate(found)
+        keys, counts = np.unique(found[:, 0] * rows + found[:, 1], return_counts=True)
         self._X = X
-        self._edges = utils.as_edges(edges)
+        self._edges = utils.as_edges(np.column_stack(np.divmod(keys, rows)))
         self._probabilities = counts / self.realizations
 
     def seeds(self) -> list[int]:
