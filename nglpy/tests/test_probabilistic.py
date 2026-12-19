@@ -1,6 +1,7 @@
 """Checks the probabilistic empty region graph: its blocking scales against
 closed-form geometry, its probabilities, and its draws"""
 
+import itertools
 import math
 
 import numpy as np
@@ -73,7 +74,7 @@ def test_blocking_scales_match_closed_form_geometry(shape, dims, k):
     expected = reference_scales(X, half_width, candidates)
 
     assert set(map(tuple, pairs.tolist())) == set(expected)
-    for (i, j), value in zip(pairs.tolist(), scales):
+    for (i, j), value in zip(pairs.tolist(), scales, strict=True):
         # nglpy finds the distance from the edge by Pythagoras, which loses
         # relative precision for points almost on the edge's line; there the
         # scale is tiny and only its absolute error (~1e-10) matters
@@ -91,24 +92,28 @@ def test_scales_of_at_least_one_are_the_open_graph(kwargs, k):
     pairs, scales = built(X, max_neighbors=k, **kwargs).blocking_scales()
     deterministic = nglpy.EmptyRegionGraph(open_regions=True, max_neighbors=k, **kwargs)
     deterministic.build(X)
-    assert {tuple(e) for e, s in zip(pairs.tolist(), scales) if s >= 1} == set(
-        map(tuple, deterministic.edges().tolist())
-    )
+    assert {
+        tuple(e) for e, s in zip(pairs.tolist(), scales, strict=True) if s >= 1
+    } == set(map(tuple, deterministic.edges().tolist()))
 
 
 def test_unblockable_edges_have_infinite_scale_and_probability_one():
     # No third point projects between the two
     graph = built(np.array([[0.0, 0.0], [1.0, 0.0], [3.0, 0.0]]))
     pairs, scales = graph.blocking_scales()
-    assert dict(zip(map(tuple, pairs.tolist()), scales))[(0, 1)] == math.inf
-    probabilities = dict(zip(map(tuple, graph.edges().tolist()), graph.probabilities()))
+    assert (
+        dict(zip(map(tuple, pairs.tolist()), scales, strict=True))[(0, 1)] == math.inf
+    )
+    probabilities = dict(
+        zip(map(tuple, graph.edges().tolist()), graph.probabilities(), strict=True)
+    )
     assert probabilities[(0, 1)] == 1
 
 
 def test_a_region_without_width_never_blocks():
     # For beta < 1 and p = inf the box through both endpoints leaves no room
     X = np.random.default_rng(5).uniform(size=(30, 2))
-    pairs, scales = built(X, beta=0.5, p=math.inf).blocking_scales()
+    _, scales = built(X, beta=0.5, p=math.inf).blocking_scales()
     assert np.isinf(scales).all()
 
 
@@ -121,7 +126,7 @@ def test_coincident_points_are_never_paired():
 def test_a_point_on_the_edge_blocks_it_at_every_width():
     graph = built(np.array([[0.0, 0.0], [2.0, 0.0], [1.0, 0.0]]))
     pairs, scales = graph.blocking_scales()
-    assert dict(zip(map(tuple, pairs.tolist()), scales))[(0, 1)] == 0
+    assert dict(zip(map(tuple, pairs.tolist()), scales, strict=True))[(0, 1)] == 0
     assert [0, 1] not in graph.edges().tolist()
 
 
@@ -142,7 +147,7 @@ def test_probabilities_follow_the_model(kwargs, probability):
     pairs, scales = graph.blocking_scales()
     expected = {
         tuple(e): probability(s)
-        for e, s in zip(pairs.tolist(), scales)
+        for e, s in zip(pairs.tolist(), scales, strict=True)
         if probability(s) > 0
     }
     edges = [tuple(e) for e in graph.edges().tolist()]
@@ -157,7 +162,7 @@ def test_shared_draws_are_nested_empty_region_graphs():
         (set(map(tuple, graph.draw(seed=s).edges().tolist())) for s in range(30)),
         key=len,
     )
-    assert all(smaller <= larger for smaller, larger in zip(draws, draws[1:]))
+    assert all(smaller <= larger for smaller, larger in itertools.pairwise(draws))
     assert len(draws[0]) < len(draws[-1])
 
 

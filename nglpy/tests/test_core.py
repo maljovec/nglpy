@@ -94,7 +94,8 @@ def build(X, graph, beta, candidates):
     "case", empty_region_cases(), ids=[case_id(*c) for c in empty_region_cases()]
 )
 def test_empty_region_graph(gold, case):
-    kind, count, dimensions, max_neighbors, relaxed, beta = case
+    # The gold file holds each case's candidates, so its max_neighbors is unused
+    kind, count, dimensions, _, relaxed, beta = case
     key = case_id(*case)
     X = make_points(kind, count, dimensions)
     mode = "relaxed beta skeleton" if relaxed else "beta skeleton"
