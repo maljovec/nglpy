@@ -3,12 +3,14 @@ import importlib.metadata
 from .ConeGraph import ConeGraph
 from .EmptyRegionGraph import EmptyRegionGraph
 from .PrebuiltGraph import PrebuiltGraph
+from .ProbabilisticConeGraph import ProbabilisticConeGraph
 from .ProbabilisticEmptyRegionGraph import ProbabilisticEmptyRegionGraph
 
 __all__ = [
     "ConeGraph",
     "EmptyRegionGraph",
     "PrebuiltGraph",
+    "ProbabilisticConeGraph",
     "ProbabilisticEmptyRegionGraph",
 ]
 
