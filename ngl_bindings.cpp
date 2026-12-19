@@ -22,6 +22,7 @@ using EdgeArray =
     nb::ndarray<const int64_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu>;
 using EdgeResult =
     nb::ndarray<nb::numpy, int64_t, nb::shape<-1, 2>, nb::c_contig>;
+using ScaleResult = nb::ndarray<nb::numpy, double, nb::ndim<1>, nb::c_contig>;
 
 // A built graph: a row-major copy of its points and their symmetric
 // adjacency, whose rows are sorted
@@ -116,6 +117,20 @@ nb::tuple to_tuple(const int64_t *items, int64_t count)
   return result;
 }
 
+// Hands values to NumPy without copying: the returned capsule frees them once
+// no array uses them. It takes ownership only once it exists, so nothing leaks
+// if creating it throws.
+template <typename T>
+nb::capsule own(std::unique_ptr<std::vector<T>> &values)
+{
+  const nb::capsule owner(
+      values.get(), [](void *p) noexcept
+      { std::unique_ptr<std::vector<T>>(static_cast<std::vector<T> *>(p)); });
+  // The capsule owns the vector now
+  values.release(); // NOLINT(bugprone-unused-return-value)
+  return owner;
+}
+
 // Lists each undirected edge of a symmetric adjacency once with i < j; rows
 // are sorted, so the result is sorted lexicographically
 EdgeResult to_edge_array(const nglpy::Adjacency &adjacency)
@@ -140,17 +155,7 @@ EdgeResult to_edge_array(const nglpy::Adjacency &adjacency)
 
   const size_t count = edges->size() / 2;
   int64_t *data = edges->data();
-  // The capsule takes ownership only once it exists, so nothing leaks if
-  // creating it throws
-  const nb::capsule owner(edges.get(),
-                          [](void *p) noexcept
-                          {
-                            std::unique_ptr<std::vector<int64_t>>(
-                                static_cast<std::vector<int64_t> *>(p));
-                          });
-  // The capsule owns the vector now
-  edges.release(); // NOLINT(bugprone-unused-return-value)
-  return {data, {count, 2}, owner};
+  return {data, {count, 2}, own(edges)};
 }
 
 // Rejects edges that don't index into the points
@@ -304,4 +309,43 @@ NB_MODULE(_ngl, m)
           [](const Graph &self) { return to_edge_array(self.adjacency); },
           "Return each undirected edge once as an (E, 2) int64 array with "
           "column 0 < column 1, sorted lexicographically.");
+
+  // For the probabilistic graphs: every candidate pair (i < j, sorted) and how
+  // far the region's width can grow before a blocker blocks it
+  m.def(
+      "_blocking_scales",
+      [](const PointArray &X, double beta, double p, const EdgeArray &edges)
+      {
+        const auto rows = static_cast<int64_t>(X.shape(0));
+        const auto cols = static_cast<int64_t>(X.shape(1));
+        const auto numEdges = static_cast<int64_t>(edges.shape(0));
+        const int64_t *e = edges.data();
+        checkEdges(e, numEdges, rows);
+
+        auto pairs = std::make_unique<std::vector<int64_t>>();
+        auto scales = std::make_unique<std::vector<double>>();
+        {
+          const nb::gil_scoped_release release;
+          const nglpy::Points<double> points{X.data(), rows, cols};
+          const nglpy::Adjacency candidates =
+              nglpy::from_edges(e, numEdges, rows);
+          const auto result = nglpy::blockingScales(
+              nglpy::BetaSkeleton<double>(beta, false, p), points,
+              numEdges > 0 ? &candidates : nullptr);
+          pairs->reserve(2 * result.size());
+          scales->reserve(result.size());
+          for (const auto &[pair, value] : result)
+          {
+            pairs->push_back(pair.first);
+            pairs->push_back(pair.second);
+            scales->push_back(value);
+          }
+        }
+        const size_t count = scales->size();
+        int64_t *pairData = pairs->data();
+        double *scaleData = scales->data();
+        return nb::make_tuple(EdgeResult(pairData, {count, 2}, own(pairs)),
+                              ScaleResult(scaleData, {count}, own(scales)));
+      },
+      "X"_a, "beta"_a, "p"_a, "edges"_a);
 }

@@ -35,3 +35,5 @@ class nglGraph:
         """
         Return each undirected edge once as an (E, 2) int64 array with column 0 < column 1, sorted lexicographically.
         """
+
+def _blocking_scales(X: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], beta: float, p: float, edges: Annotated[NDArray[numpy.int64], dict(shape=(None, 2), order='C', device='cpu', writable=False)]) -> tuple: ...

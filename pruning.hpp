@@ -239,14 +239,47 @@ struct BetaSkeleton
     invRadius = 1 / radius;
   }
 
-  T margin(const Edge<T> &e, const T *r) const { return profileMargin(e, r); }
+  T margin(const Edge<T> &e, const T *r) const
+  {
+    const auto [fromMid, away2] = project(e, r);
+    if (fromMid >= 1)
+    {
+      const T beyond2 = (fromMid - 1) * (fromMid - 1) * e.radius2;
+      return away2 + beyond2;
+    }
+    return away2 - (halfWidth2(fromMid) * e.radius2);
+  }
+
+  // How far inside the region r lies, as a fraction of the region's
+  // half-width where r projects onto the edge: below 1 inside, above 1
+  // outside. Scaling the region's width by s makes r block the edge exactly
+  // when s exceeds this. It is infinite where no scaling reaches r: beyond the
+  // endpoints, or where the region has no width. (Dissertation Eq. 7.10's
+  // d / r; see #61.)
+  T scale(const Edge<T> &e, const T *r) const
+  {
+    const auto [fromMid, away2] = project(e, r);
+    if (fromMid >= 1)
+    {
+      return std::numeric_limits<T>::infinity();
+    }
+    if (away2 == 0)
+    {
+      return 0;
+    }
+    const T width2 = halfWidth2(fromMid) * e.radius2;
+    return width2 > 0 ? std::sqrt(away2 / width2)
+                      : std::numeric_limits<T>::infinity();
+  }
 
 private:
-  // The region, reduced to one dimension as in dissertation section 7.3.1: it
-  // is symmetric around the edge, so compare r's L2 distance from the edge
-  // with the region's half-width where r projects onto the edge. The margin is
-  // in squared lengths, so the boundary tolerance scales with the edge.
-  T profileMargin(const Edge<T> &e, const T *r) const
+  // The region is symmetric around the edge, so a point reduces to one
+  // dimension, as in dissertation section 7.3.1: u, how far it projects from
+  // the midpoint in half-lengths of the edge, and its squared distance from
+  // the edge. The margin compares that distance with the region's half-width
+  // at u, in squared lengths, so the boundary tolerance scales with the edge;
+  // the region lies strictly between the endpoints for every beta and p.
+  [[nodiscard]] std::pair<T, T> project(const Edge<T> &e, const T *r) const
   {
     // One pass gives where r projects onto the edge and, by Pythagoras, how far
     // r lies from it
@@ -259,17 +292,7 @@ private:
       fromP2 += offset * offset;
     }
     const T t = rDotQ * e.invLen2;
-    const T away2 = std::max(T(0), fromP2 - (t * rDotQ));
-
-    // How far r projects from the midpoint, in half-lengths of the edge; the
-    // region lies strictly between the endpoints for every beta and p
-    const T u = std::abs((2 * t) - 1);
-    if (u >= 1)
-    {
-      const T beyond2 = (u - 1) * (u - 1) * e.radius2;
-      return away2 + beyond2;
-    }
-    return away2 - (halfWidth2(u) * e.radius2);
+    return {std::abs((2 * t) - 1), std::max(T(0), fromP2 - (t * rDotQ))};
   }
 
   // The square of the region's half-width at u, in half-lengths of the edge,
@@ -453,6 +476,82 @@ Adjacency prune(const Test &test, const Points<T> &points,
     }
   }
   return symmetrize(kept);
+}
+
+// The smallest scale() of the points in blockers, other than i and j, for the
+// edge from i to j
+template <typename T, typename Test>
+T minScale(const Test &test, const Edge<T> &edge, const Points<T> &points,
+           int64_t i, int64_t j, const int64_t *blockers, int64_t numBlockers)
+{
+  T smallest = std::numeric_limits<T>::infinity();
+  for (int64_t b = 0; b < numBlockers; b++)
+  {
+    if (blockers[b] != i && blockers[b] != j)
+    {
+      smallest = std::min(smallest, test.scale(edge, points[blockers[b]]));
+    }
+  }
+  return smallest;
+}
+
+// For every candidate pair i < j, how far the region's width can grow before
+// one of the pair's blockers blocks it (#59, #61). Each endpoint tests the
+// pair against its own candidates, as in strict pruning, and the pair takes
+// the larger value, so the pairs at or above 1 are the symmetric graph with
+// open regions. Coincident pairs are left out, as in every other graph.
+template <typename T, typename Test>
+std::vector<std::pair<std::pair<int64_t, int64_t>, T>>
+blockingScales(const Test &test, const Points<T> &points,
+               const Adjacency *candidates)
+{
+  std::vector<int64_t> everyPoint;
+  if (!candidates)
+  {
+    for (int64_t i = 0; i < points.count; i++)
+    {
+      everyPoint.push_back(i);
+    }
+  }
+  const auto row = [&](int64_t i)
+  {
+    return std::make_pair(candidates ? candidates->begin(i) : everyPoint.data(),
+                          candidates ? candidates->size(i) : points.count);
+  };
+
+  std::vector<std::vector<std::pair<int64_t, T>>> perPoint(points.count);
+#pragma omp parallel for schedule(dynamic, pointsPerChunk)
+  for (int64_t i = 0; i < points.count; i++)
+  {
+    const auto [list, size] = row(i);
+    for (int64_t k = 0; k < size; k++)
+    {
+      const int64_t j = list[k];
+      if (j <= i)
+      {
+        continue;
+      }
+      const Edge<T> edge(points[i], points[j], points.dims);
+      if (edge.len2 == 0)
+      {
+        continue;
+      }
+      const auto [others, numOthers] = row(j);
+      perPoint[i].emplace_back(
+          j, std::max(minScale(test, edge, points, i, j, list, size),
+                      minScale(test, edge, points, i, j, others, numOthers)));
+    }
+  }
+
+  std::vector<std::pair<std::pair<int64_t, int64_t>, T>> result;
+  for (int64_t i = 0; i < points.count; i++)
+  {
+    for (const auto &[other, value] : perPoint[i])
+    {
+      result.push_back({{i, other}, value});
+    }
+  }
+  return result;
 }
 
 // Cone graphs (dissertation sections 7.2 and 7.3.2) split the space around
