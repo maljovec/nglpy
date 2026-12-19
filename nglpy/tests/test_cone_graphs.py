@@ -143,9 +143,16 @@ def test_axes_must_match_the_data():
         graph.build(np.zeros((4, 2)))
 
 
-def test_generating_axes_needs_two_dimensions():
-    with pytest.raises(ValueError, match="at least 2 dimensions"):
-        nglpy.ConeGraph().build(np.zeros((4, 1)))
+def test_one_dimensional_data_gets_one_cone_each_way():
+    graph = nglpy.ConeGraph()
+    np.testing.assert_allclose(np.sort(graph.cone_axes(1).ravel()), [-1, 1])
+    graph.build(np.array([[0.0], [1.0], [3.0], [-2.0]]))
+    assert graph.neighbors(0) == [1, 3]
+
+
+def test_generating_axes_needs_a_dimension():
+    with pytest.raises(ValueError, match="at least one dimension"):
+        nglpy.ConeGraph().cone_axes(0)
 
 
 def test_one_dimensional_data_works_with_given_axes():

@@ -48,8 +48,9 @@ class ConeGraph(nglGraph):
             so a warning is raised. The axes are spread evenly over the unit
             sphere (a centroidal Voronoi tessellation of it, from samply), so
             the cones are nearly the same size, and a neighbor belongs to the
-            cone whose axis is closest to it in angle. Ignored when axes are
-            given.
+            cone whose axis is closest to it in angle. samply can change those
+            axes in a new minor release, which changes the graph for a given
+            seed. Ignored when axes are given.
         per_cone : int
             How many neighbors each cone keeps.
         kind : {"yao", "theta"}
@@ -124,11 +125,8 @@ class ConeGraph(nglGraph):
                 )
             axes = self.axes
         else:
-            if dimensions < 2:
-                raise ValueError(
-                    "generating cone axes needs data with at least 2 "
-                    "dimensions; pass axes for other data"
-                )
+            if dimensions < 1:
+                raise ValueError("generating cone axes needs at least one dimension")
             cones = 2 * dimensions if self.cones is None else self.cones
             axes = _spread_axes(cones, dimensions) @ _rotation(dimensions, self.seed).T
         if len(axes) <= dimensions:
