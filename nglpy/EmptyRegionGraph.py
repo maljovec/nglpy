@@ -144,10 +144,7 @@ class EmptyRegionGraph(nglGraph):
         else:
             edges = utils._knn_pairs(X, max_neighbors, n_jobs=self.n_jobs)
 
-        if self.relaxed:
-            graph = "relaxed beta skeleton"
-        else:
-            graph = "beta skeleton"
+        graph = "relaxed beta skeleton" if self.relaxed else "beta skeleton"
 
         self._build(
             X,
