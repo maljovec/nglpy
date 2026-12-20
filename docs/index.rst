@@ -8,6 +8,7 @@ Neighborhood Graph Library
 
    install.rst
    usage.rst
+   choosing.rst
    api.rst
    license.rst
 

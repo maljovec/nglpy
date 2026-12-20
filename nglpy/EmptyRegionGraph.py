@@ -37,11 +37,6 @@ class EmptyRegionGraph(nglGraph):
         only arguments and configures a Graph object that can be applied to
         different datasets.
 
-        This helper function will take all of the extra arguments not currently
-        used by a calling function/environment, and print a warning to standard
-        error letting them know they are using an unsupported feature passed into a
-        function.
-
         Parameters
         ----------
         max_neighbors : int
@@ -59,7 +54,7 @@ class EmptyRegionGraph(nglGraph):
         relaxed : bool
             Determines whether the relaxed graph (as determined by Correa and
             Lindstrom's algorithm) should be computed. A relaxed edge
-            satisifies the empty region criteria from the perspective of one
+            satisfies the empty region criteria from the perspective of one
             endpoint, whereas a strict edge satisfies this criteria from the
             perspective of both endpoints.
         open_regions : bool
@@ -84,9 +79,6 @@ class EmptyRegionGraph(nglGraph):
             the size of the empty region, and for p values greater than one,
             beta is directly proportional to the size of the empty region.
             When p is one, the beta parameter is irrelevant.
-
-            For an interactive example of how these values interact, see:
-            http://www.cs.utah.edu/~maljovec/bpSkeleton.html
         p : float
             The norm of the balls whose intersection is the empty region,
             setting its shape while beta sets its size: 2 (the default) is the
@@ -96,9 +88,6 @@ class EmptyRegionGraph(nglGraph):
             one, beta is inversely proportional to the size of the empty
             region, and for p values greater than one, beta is directly
             proportional to it. When p is one, beta is irrelevant.
-
-            For an interactive example of how these values interact, see:
-            http://www.cs.utah.edu/~maljovec/bpSkeleton.html
         n_jobs : int or None
             The number of parallel jobs scikit-learn uses for the k-nearest
             neighbor search when max_neighbors limits the candidates. The
