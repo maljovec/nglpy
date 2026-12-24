@@ -38,6 +38,30 @@ struct Points
   const T *operator[](int64_t i) const { return data + (i * dims); }
 };
 
+// A copy of size coordinates multiplied by the power of two that brings the
+// largest magnitude into [0.5, 1). The graphs compare squared lengths, which
+// underflow or overflow for coordinates beyond about 1e-150 or 1e150, so the
+// graph would otherwise depend on the data's scale; multiplying by a power of
+// two is exact, so data at ordinary scales gets the same graph bit for bit
+// (#116)
+template <typename T>
+std::vector<T> rescaled(const T *data, int64_t size)
+{
+  T largest = 0;
+  for (int64_t i = 0; i < size; i++)
+  {
+    largest = std::max(largest, std::abs(data[i]));
+  }
+  int exponent = 0;
+  std::frexp(largest, &exponent);
+  std::vector<T> result(data, data + size);
+  for (T &x : result)
+  {
+    x = std::ldexp(x, -exponent);
+  }
+  return result;
+}
+
 // Compressed sparse rows: the neighbors of point i are
 // indices[offsets[i]] up to (not including) indices[offsets[i + 1]]
 // gcov counts the implicit copy constructor, which nothing calls, on this line

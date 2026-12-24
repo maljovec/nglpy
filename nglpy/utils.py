@@ -154,6 +154,11 @@ def _knn_pairs(
     """
     # Each point comes back as its own nearest neighbor, so ask for one more
     knn = sklearn.neighbors.NearestNeighbors(n_neighbors=k + 1, n_jobs=n_jobs)
+    # Squared distances underflow or overflow at extreme coordinate scales, so
+    # search with the largest coordinate brought near 1 by a power of two, as
+    # the C++ pruning does; that is exact, so ordinary scales are unchanged
+    _, exponent = np.frexp(np.abs(X).max(initial=0))
+    X = np.ldexp(X, -exponent)
     knn.fit(X)
     neighbors = knn.kneighbors(X, return_distance=False)
     sources = np.repeat(np.arange(len(X)), neighbors.shape[1])

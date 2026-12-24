@@ -184,8 +184,11 @@ Graph buildWithoutGil(const PointArray &X, const Build &buildAdjacency)
     result.points.assign(X.data(), X.data() + (rows * cols));
     result.count = rows;
     result.dims = cols;
+    // The graph keeps the points as given and prunes a rescaled copy
+    const std::vector<double> scaled =
+        nglpy::rescaled(result.points.data(), rows * cols);
     const nglpy::Points<double> points{
-        result.points.data(),
+        scaled.data(),
         rows,
         cols,
     };
@@ -326,7 +329,9 @@ NB_MODULE(_ngl, m)
         auto scales = std::make_unique<std::vector<double>>();
         {
           const nb::gil_scoped_release release;
-          const nglpy::Points<double> points{X.data(), rows, cols};
+          const std::vector<double> scaled =
+              nglpy::rescaled(X.data(), rows * cols);
+          const nglpy::Points<double> points{scaled.data(), rows, cols};
           const nglpy::Adjacency candidates =
               nglpy::from_edges(e, numEdges, rows);
           const auto result = nglpy::blockingScales(
